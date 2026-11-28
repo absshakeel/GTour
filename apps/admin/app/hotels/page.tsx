@@ -6,7 +6,7 @@ import { Badge, Button, EmptyState, ErrorState, LiveStatus, Skeleton } from '@gt
 import AdminShell from '@/components/admin/AdminShell';
 import { apiClient, getApiErrorMessage } from '@gtour/utils';
 import type { HotelDto, HotelsResponse } from '@gtour/utils';
-import { formatCurrency } from '@/lib/format';
+import { formatCurrency } from '@gtour/utils';
 
 interface UserRow {
   _id: string;
@@ -95,7 +95,13 @@ export default function AdminHotelsPage() {
         title="Registered hotels"
         subtitle="Every hotel published on the platform, with its owner and nightly price range."
         actions={
-          <Button type="button" size="sm" variant="outline" onClick={() => void load()} disabled={loading}>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={() => void load()}
+            disabled={loading}
+          >
             {loading ? 'Refreshing…' : 'Refresh'}
           </Button>
         }
@@ -118,7 +124,9 @@ export default function AdminHotelsPage() {
                 <p className="text-[0.68rem] font-semibold uppercase tracking-[0.18em] text-ink-400">
                   {card.label}
                 </p>
-                <p className="mt-2 font-display text-2xl font-semibold text-ink-900">{card.value}</p>
+                <p className="mt-2 font-display text-2xl font-semibold text-ink-900">
+                  {card.value}
+                </p>
                 <p className="mt-1 text-xs text-ink-500">{card.hint}</p>
               </div>
             ))}
@@ -170,12 +178,24 @@ export default function AdminHotelsPage() {
                 <table className="min-w-full divide-y divide-sand-200 text-sm">
                   <thead className="bg-sand-50/80">
                     <tr className="text-left text-[0.68rem] uppercase tracking-[0.14em] text-ink-400">
-                      <th scope="col" className="px-4 py-3 font-semibold sm:px-5">Hotel</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Owner</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Destination</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Nightly range</th>
-                      <th scope="col" className="px-4 py-3 font-semibold">Rating</th>
-                      <th scope="col" className="px-4 py-3 font-semibold sm:px-5">Listed</th>
+                      <th scope="col" className="px-4 py-3 font-semibold sm:px-5">
+                        Hotel
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-semibold">
+                        Owner
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-semibold">
+                        Destination
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-semibold">
+                        Nightly range
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-semibold">
+                        Rating
+                      </th>
+                      <th scope="col" className="px-4 py-3 font-semibold sm:px-5">
+                        Listed
+                      </th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-sand-200">
@@ -191,7 +211,10 @@ export default function AdminHotelsPage() {
                           }).format(new Date(hotel.created_at))
                         : '—';
                       return (
-                        <tr key={hotel._id} className="align-top transition-colors hover:bg-sand-50/60">
+                        <tr
+                          key={hotel._id}
+                          className="align-top transition-colors hover:bg-sand-50/60"
+                        >
                           <td className="px-4 py-3 sm:px-5">
                             <div className="flex items-center gap-3">
                               <div className="h-12 w-12 shrink-0 overflow-hidden rounded-xl bg-sand-100">
@@ -227,7 +250,9 @@ export default function AdminHotelsPage() {
                             )}
                           </td>
                           <td className="px-4 py-3 text-ink-700">{destinationName(hotel)}</td>
-                          <td className="px-4 py-3 font-medium text-ink-900">{moneyRange(hotel)}</td>
+                          <td className="px-4 py-3 font-medium text-ink-900">
+                            {moneyRange(hotel)}
+                          </td>
                           <td className="px-4 py-3">
                             {typeof hotel.rating === 'number' ? (
                               <Badge tone="gold">{hotel.rating.toFixed(1)}</Badge>

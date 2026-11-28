@@ -12,6 +12,8 @@ const NAV: DashNavSection[] = [
       { href: '/', label: 'Overview', icon: 'overview', exact: true },
       { href: '/users', label: 'Users', icon: 'users' },
       { href: '/hotels', label: 'Hotels', icon: 'hotels' },
+      { href: '/bookings', label: 'Bookings', icon: 'bookings' },
+      { href: '/payments', label: 'Payments', icon: 'wallet' },
     ],
   },
   {

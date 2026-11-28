@@ -15,9 +15,7 @@ import type {
 } from '@gtour/utils';
 
 const API_BASE_URL =
-  process.env.API_INTERNAL_URL ??
-  process.env.NEXT_PUBLIC_API_URL ??
-  'http://localhost:5051/api/v1';
+  process.env.API_INTERNAL_URL ?? process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5051/api/v1';
 
 export type FetchResult<T> = { ok: true; data: T } | { ok: false; message: string };
 
@@ -70,9 +68,7 @@ export async function fetchDestinations(params: {
   });
 
   const search = query.toString();
-  const result = await getJson<DestinationsResponse>(
-    `/destinations${search ? `?${search}` : ''}`
-  );
+  const result = await getJson<DestinationsResponse>(`/destinations${search ? `?${search}` : ''}`);
 
   return result.ok ? { ok: true, data: result.data.destinations ?? [] } : result;
 }
@@ -96,7 +92,7 @@ export async function fetchDestinationPage(params: {
 
   const search = query.toString();
   const result = await getJson<DestinationsResponse>(
-    `/destinations/search${search ? `?${search}` : ''}`
+    `/destinations/search${search ? `?${search}` : ''}`,
   );
 
   if (!result.ok) return result;
@@ -116,7 +112,7 @@ export async function fetchDestinationPage(params: {
 export async function fetchDestination(id: string): Promise<FetchResult<DestinationDto>> {
   const result = await getJson<{ success: boolean; destination: DestinationDto }>(
     `/destinations/${encodeURIComponent(id)}`,
-    0
+    0,
   );
 
   return result.ok ? { ok: true, data: result.data.destination } : result;
@@ -128,14 +124,17 @@ export async function fetchDestinationFilters(): Promise<
   const result = await getJson<DestinationFiltersResponse>('/destinations/filters', 300);
 
   return result.ok
-    ? { ok: true, data: { categories: result.data.categories ?? [], locations: result.data.locations ?? [] } }
+    ? {
+        ok: true,
+        data: { categories: result.data.categories ?? [], locations: result.data.locations ?? [] },
+      }
     : result;
 }
 
 /** Hotels for one destination, used by the destination detail page. */
 export async function fetchHotelsForDestination(
   destinationId: string,
-  limit = 3
+  limit = 3,
 ): Promise<FetchResult<HotelDto[]>> {
   const query = new URLSearchParams({
     destination_id: destinationId,
@@ -158,17 +157,14 @@ export async function fetchHotels(limit?: number): Promise<FetchResult<HotelDto[
 
 export async function fetchHotel(id: string): Promise<FetchResult<HotelDto>> {
   const result = await getJson<{ success: boolean; hotel: HotelDto }>(
-    `/hotels/${encodeURIComponent(id)}`
+    `/hotels/${encodeURIComponent(id)}`,
   );
 
   return result.ok ? { ok: true, data: result.data.hotel } : result;
 }
 
 export async function fetchRoomsByHotel(hotelId: string): Promise<FetchResult<RoomDto[]>> {
-  const result = await getJson<RoomsResponse>(
-    `/rooms/hotel/${encodeURIComponent(hotelId)}`,
-    0
-  );
+  const result = await getJson<RoomsResponse>(`/rooms/hotel/${encodeURIComponent(hotelId)}`, 0);
 
   return result.ok ? { ok: true, data: result.data.rooms ?? [] } : result;
 }

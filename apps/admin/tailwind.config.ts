@@ -79,9 +79,18 @@ const config: Config = {
         display: ['var(--font-display)', 'Georgia', 'serif'],
       },
       fontSize: {
-        'display-sm': ['clamp(2rem, 1.4rem + 2.6vw, 3rem)', { lineHeight: '1.08', letterSpacing: '-0.02em' }],
-        display: ['clamp(2.5rem, 1.6rem + 4vw, 4.5rem)', { lineHeight: '1.03', letterSpacing: '-0.025em' }],
-        'display-lg': ['clamp(3rem, 1.8rem + 5.5vw, 5.75rem)', { lineHeight: '1', letterSpacing: '-0.03em' }],
+        'display-sm': [
+          'clamp(2rem, 1.4rem + 2.6vw, 3rem)',
+          { lineHeight: '1.08', letterSpacing: '-0.02em' },
+        ],
+        display: [
+          'clamp(2.5rem, 1.6rem + 4vw, 4.5rem)',
+          { lineHeight: '1.03', letterSpacing: '-0.025em' },
+        ],
+        'display-lg': [
+          'clamp(3rem, 1.8rem + 5.5vw, 5.75rem)',
+          { lineHeight: '1', letterSpacing: '-0.03em' },
+        ],
       },
       spacing: { 18: '4.5rem', 22: '5.5rem', 30: '7.5rem' },
       borderRadius: { card: '1.5rem', panel: '2rem', pill: '999px' },
