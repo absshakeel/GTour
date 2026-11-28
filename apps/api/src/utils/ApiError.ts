@@ -7,7 +7,7 @@ export class ApiError extends Error {
     message: string,
     statusCode: number = 500,
     code: string = 'INTERNAL_ERROR',
-    details?: any
+    details?: any,
   ) {
     super(message);
     this.statusCode = statusCode;

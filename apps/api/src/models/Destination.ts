@@ -11,8 +11,6 @@ export interface IDestination extends Document {
   category_id: mongoose.Types.ObjectId;
   location_id: mongoose.Types.ObjectId;
   archived_at?: Date | null;
-  created_at: Date;
-  updated_at: Date;
 }
 
 const DestinationSchema = new Schema<IDestination>(
@@ -20,52 +18,52 @@ const DestinationSchema = new Schema<IDestination>(
     name: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
     description: {
       type: String,
-      required: true
+      required: true,
     },
     images: [
       {
-        type: String
-      }
+        type: String,
+      },
     ],
     estimated_budget: {
       type: Number,
-      min: 0
+      min: 0,
     },
     best_visit_season: {
-      type: String
+      type: String,
     },
     average_rating: {
       type: Number,
       min: 0,
-      max: 5
+      max: 5,
     },
     views: {
       type: Number,
-      default: 0
+      default: 0,
     },
     category_id: {
       type: Schema.Types.ObjectId,
       ref: 'Category',
-      required: true
+      required: true,
     },
     location_id: {
       type: Schema.Types.ObjectId,
       ref: 'Location',
-      required: true
+      required: true,
     },
     archived_at: {
       type: Date,
       default: null,
-      index: true
-    }
+      index: true,
+    },
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 // Indexes

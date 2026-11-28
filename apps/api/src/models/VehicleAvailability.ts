@@ -6,8 +6,6 @@ export interface IVehicleAvailability extends Document {
   date: Date;
   available_units: number;
   status: 'available' | 'unavailable' | 'partial';
-  created_at: Date;
-  updated_at: Date;
 }
 
 const VehicleAvailabilitySchema = new Schema<IVehicleAvailability>(

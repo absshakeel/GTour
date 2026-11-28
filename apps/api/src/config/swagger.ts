@@ -1,5 +1,6 @@
 import swaggerJsdoc from 'swagger-jsdoc';
-import { UserRole, BookingStatus, PaymentStatus, AccountStatus } from '@gtour/shared-types';
+import { UserRole, BookingStatus, PaymentStatus, AccountStatus, GatewayProvider, RefundStatus } from '@gtour/shared-types';
+import { SELF_REGISTERABLE_ROLES } from '@gtour/validation';
 
 const PORT = process.env.PORT || '5051';
 
@@ -42,6 +43,20 @@ const schemas = {
       pages: { type: 'integer', example: 1 },
     },
   },
+  PaymentSummary: {
+    type: 'object',
+    description:
+      'Ledger totals in integer minor units, computed over every matching row rather than the current page.',
+    properties: {
+      captured_minor: { type: 'integer', example: 480000 },
+      refunded_minor: { type: 'integer', example: 0 },
+      outstanding_minor: { type: 'integer', example: 240000 },
+      captured_count: { type: 'integer', example: 12 },
+      refunded_count: { type: 'integer', example: 0 },
+      failed_count: { type: 'integer', example: 2 },
+      pending_count: { type: 'integer', example: 3 },
+    },
+  },
   AuthUser: {
     type: 'object',
     properties: {
@@ -55,13 +70,18 @@ const schemas = {
   RegisterRequest: {
     type: 'object',
     required: ['email', 'password', 'name'],
+    description: '`account_status` is not accepted; new accounts always start active.',
     properties: {
       email: { type: 'string', format: 'email' },
       password: { type: 'string', minLength: 8 },
       name: { type: 'string', minLength: 2 },
       phone: { type: 'string' },
-      role: { type: 'string', enum: Object.values(UserRole), default: UserRole.TOURIST },
-      account_status: { type: 'string', enum: Object.values(AccountStatus) },
+      role: {
+        type: 'string',
+        enum: [...SELF_REGISTERABLE_ROLES],
+        default: UserRole.TOURIST,
+        description: '`admin` is rejected — self-service signup cannot grant it.',
+      },
     },
   },
   LoginRequest: {
@@ -179,7 +199,10 @@ const schemas = {
       owner_id: { type: 'string' },
       destination_id: { oneOf: [{ type: 'string' }, { $ref: '#/components/schemas/Destination' }] },
       price_from: { type: 'number', description: 'Cheapest nightly rate, derived on the server.' },
-      price_to: { type: 'number', description: 'Most expensive nightly rate, derived on the server.' },
+      price_to: {
+        type: 'number',
+        description: 'Most expensive nightly rate, derived on the server.',
+      },
     },
   },
   HotelInput: {
@@ -212,7 +235,15 @@ const schemas = {
   },
   RoomInput: {
     type: 'object',
-    required: ['hotel_id', 'room_type', 'bed_type', 'capacity', 'price_per_night', 'amenities', 'images'],
+    required: [
+      'hotel_id',
+      'room_type',
+      'bed_type',
+      'capacity',
+      'price_per_night',
+      'amenities',
+      'images',
+    ],
     properties: {
       hotel_id: { type: 'string' },
       room_type: { type: 'string', minLength: 2 },
@@ -360,24 +391,81 @@ const schemas = {
     type: 'object',
     properties: {
       _id: { type: 'string' },
-      booking_id: { type: 'string' },
+      booking_id: {
+        oneOf: [{ type: 'string' }, { $ref: '#/components/schemas/Booking' }],
+        description: 'Populated on the admin ledger listing.',
+      },
       amount: { type: 'number', example: 19500 },
+      amount_minor: {
+        type: 'integer',
+        description: 'Authoritative amount in minor units; kept in sync with `amount`.',
+        example: 1950000,
+      },
       currency: { type: 'string', example: 'BDT' },
       payment_method: { type: 'string', example: 'bkash' },
       payment_status: { type: 'string', enum: Object.values(PaymentStatus) },
+      gateway: {
+        type: 'string',
+        enum: Object.values(GatewayProvider),
+        description: 'Set when the payment went through a hosted gateway.',
+      },
+      refunded_minor: {
+        type: 'integer',
+        description: 'Sum of every succeeded refund. Never exceeds `amount_minor`.',
+        example: 0,
+      },
+      invoice_number: { type: 'string', nullable: true, example: 'INV-2026-000042' },
+      initiated_by: { type: 'string', nullable: true, description: 'Who last opened a checkout.' },
       transaction_reference: { type: 'string' },
       payment_date: { type: 'string', format: 'date-time' },
+      transactions: {
+        type: 'array',
+        description: 'One entry per checkout attempt, so a retry keeps its own audit trail.',
+        items: {
+          type: 'object',
+          properties: {
+            tran_id: { type: 'string' },
+            provider: { type: 'string', enum: Object.values(GatewayProvider) },
+            amount_minor: { type: 'integer' },
+            currency: { type: 'string' },
+            status: { type: 'string', enum: Object.values(PaymentStatus) },
+            val_id: { type: 'string', nullable: true },
+            bank_tran_id: { type: 'string', nullable: true },
+            card_brand: { type: 'string', nullable: true },
+            card_mask: { type: 'string', nullable: true },
+            initiated_at: { type: 'string', format: 'date-time' },
+            completed_at: { type: 'string', format: 'date-time', nullable: true },
+          },
+        },
+      },
+      refunds: { type: 'array', items: { $ref: '#/components/schemas/Refund' } },
+      events: {
+        type: 'array',
+        description: 'Append-only audit trail of every gateway interaction.',
+        items: {
+          type: 'object',
+          properties: {
+            type: { type: 'string', example: 'checkout_initiated' },
+            from_status: { type: 'string', enum: Object.values(PaymentStatus) },
+            to_status: { type: 'string', enum: Object.values(PaymentStatus) },
+            source: { type: 'string', enum: ['gateway', 'system', 'admin'] },
+            actor_id: { type: 'string', nullable: true },
+            message: { type: 'string' },
+            created_at: { type: 'string', format: 'date-time' },
+          },
+        },
+      },
     },
   },
   PaymentInput: {
     type: 'object',
-    required: ['booking_id', 'amount', 'payment_method'],
+    required: ['booking_id', 'payment_method'],
+    description:
+      '`amount` and `currency` are server-derived from the booking price snapshot and are rejected if supplied.',
     properties: {
       booking_id: { type: 'string' },
-      amount: { type: 'number', minimum: 1 },
-      currency: { type: 'string', minLength: 3, maxLength: 3, default: 'BDT' },
-      payment_method: { type: 'string' },
-      transaction_reference: { type: 'string' },
+      payment_method: { type: 'string', example: 'bKash' },
+      transaction_reference: { type: 'string', maxLength: 120 },
     },
   },
   PaymentStatusInput: {
@@ -385,6 +473,102 @@ const schemas = {
     properties: {
       payment_status: { type: 'string', enum: Object.values(PaymentStatus) },
       transaction_reference: { type: 'string' },
+    },
+  },
+  CheckoutSession: {
+    type: 'object',
+    properties: {
+      paymentId: { type: 'string' },
+      tranId: {
+        type: 'string',
+        description: 'Gateway transaction id. Identifies one checkout attempt.',
+      },
+      amountMinor: { type: 'integer', example: 480000 },
+      currency: { type: 'string', example: 'BDT' },
+      gatewayPageUrl: {
+        type: 'string',
+        format: 'uri',
+        description: 'Hosted payment page the browser must be sent to.',
+      },
+      sessionKey: { type: 'string' },
+      channels: {
+        type: 'array',
+        description: 'Payment channels the merchant account is enabled for.',
+        items: {
+          type: 'object',
+          properties: {
+            name: { type: 'string', example: 'VISA-BDT' },
+            type: { type: 'string', example: 'card' },
+            logo: { type: 'string' },
+          },
+        },
+      },
+      gateway: { type: 'string', enum: Object.values(GatewayProvider) },
+    },
+  },
+  CheckoutQuote: {
+    type: 'object',
+    description: 'What the caller would be charged, read from the stored price snapshot.',
+    properties: {
+      booking_id: { type: 'string' },
+      booking_reference: { type: 'string', example: 'BKG-2026-000042' },
+      booking_status: { type: 'string', enum: Object.values(BookingStatus) },
+      amount: { type: 'number', example: 4800 },
+      amount_minor: { type: 'integer', example: 480000 },
+      currency: { type: 'string', example: 'BDT' },
+      payment_status: {
+        type: 'string',
+        nullable: true,
+        enum: [...Object.values(PaymentStatus), null],
+      },
+      refunded_minor: { type: 'integer', example: 0 },
+      refundable: { type: 'number', example: 4800 },
+    },
+  },
+  RefundInput: {
+    type: 'object',
+    required: ['reason'],
+    properties: {
+      amount: {
+        type: 'number',
+        minimum: 0.01,
+        description: 'Omit to refund the whole remaining balance.',
+        example: 2400,
+      },
+      reason: { type: 'string', minLength: 5, maxLength: 300, example: 'Room unavailable on arrival' },
+    },
+  },
+  Refund: {
+    type: 'object',
+    properties: {
+      refund_reference: { type: 'string', example: 'GTR3Q1X9KA1B2C3D4' },
+      amount_minor: { type: 'integer', example: 240000 },
+      currency: { type: 'string', example: 'BDT' },
+      status: { type: 'string', enum: Object.values(RefundStatus) },
+      reason: { type: 'string' },
+      gateway_refund_ref_id: {
+        type: 'string',
+        nullable: true,
+        description: 'Set once SSLCommerz has accepted the refund.',
+      },
+      requested_by: { type: 'string', nullable: true },
+      created_at: { type: 'string', format: 'date-time' },
+      settled_at: { type: 'string', format: 'date-time', nullable: true },
+    },
+  },
+  NotificationOutcome: {
+    type: 'object',
+    description: 'Result of processing one gateway notification.',
+    properties: {
+      result: {
+        type: 'string',
+        enum: ['applied', 'noop', 'failed', 'cancelled', 'expired', 'ignored'],
+        description:
+          '`applied` moved the payment; `noop` was an idempotent replay; the rest explain why nothing changed.',
+      },
+      paymentId: { type: 'string' },
+      status: { type: 'string', enum: Object.values(PaymentStatus) },
+      reason: { type: 'string' },
     },
   },
   Photographer: {
@@ -428,7 +612,14 @@ const schemas = {
   },
   PhotographyServiceInput: {
     type: 'object',
-    required: ['photographer_id', 'name', 'description', 'price_per_session', 'duration_hours', 'images'],
+    required: [
+      'photographer_id',
+      'name',
+      'description',
+      'price_per_session',
+      'duration_hours',
+      'images',
+    ],
     properties: {
       photographer_id: { type: 'string' },
       name: { type: 'string', minLength: 2 },
@@ -505,6 +696,17 @@ const schemas = {
     properties: {
       vehicle_id: { type: 'string' },
       date: { type: 'string', format: 'date-time', example: '2026-01-12T00:00:00.000Z' },
+      available_units: { type: 'integer', minimum: 0, example: 2 },
+      status: { type: 'string', enum: ['available', 'unavailable', 'partial'] },
+    },
+  },
+  VehicleAvailabilityBulkInput: {
+    type: 'object',
+    required: ['start_date', 'end_date', 'available_units'],
+    description: 'One availability row is written per rental night; `end_date` is exclusive.',
+    properties: {
+      start_date: { type: 'string', format: 'date-time', example: '2026-01-12T00:00:00.000Z' },
+      end_date: { type: 'string', format: 'date-time', example: '2026-01-18T00:00:00.000Z' },
       available_units: { type: 'integer', minimum: 0, example: 2 },
       status: { type: 'string', enum: ['available', 'unavailable', 'partial'] },
     },
@@ -592,7 +794,10 @@ const options: swaggerJsdoc.Options = {
       { name: 'Bookings', description: 'Guest bookings and provider queues' },
       { name: 'Payments', description: 'Payment records for a booking' },
       { name: 'Photographers', description: 'Photographer directory and provider workspace' },
-      { name: 'Photography Services', description: 'Photography packages offered by a photographer' },
+      {
+        name: 'Photography Services',
+        description: 'Photography packages offered by a photographer',
+      },
       { name: 'Vehicles', description: 'Rental vehicles and availability' },
       { name: 'Vehicle Providers', description: 'Vehicle provider directory and workspace' },
       { name: 'Users', description: 'Admin user management' },

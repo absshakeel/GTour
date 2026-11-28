@@ -10,8 +10,8 @@ export interface IVehicle extends Document {
   /** How many identical units the provider has. Defaults to 1. */
   default_units?: number;
   provider_id: mongoose.Types.ObjectId;
-  created_at: Date;
-  updated_at: Date;
+  /** Destination the vehicle is based in and priced for. */
+  destination_id: mongoose.Types.ObjectId;
 }
 
 const VehicleSchema = new Schema<IVehicle>(
@@ -58,6 +58,13 @@ const VehicleSchema = new Schema<IVehicle>(
       ref: 'VehicleProvider',
       required: true,
     },
+    // Fleet is published per destination so `/destinations/:id` can list
+    // vehicles without scanning the whole collection.
+    destination_id: {
+      type: Schema.Types.ObjectId,
+      ref: 'Destination',
+      required: true,
+    },
   },
   {
     timestamps: true,
@@ -65,6 +72,7 @@ const VehicleSchema = new Schema<IVehicle>(
 );
 
 VehicleSchema.index({ provider_id: 1 });
+VehicleSchema.index({ destination_id: 1 });
 VehicleSchema.index({ price_per_day: 1 });
 
 export default mongoose.model<IVehicle>('Vehicle', VehicleSchema);

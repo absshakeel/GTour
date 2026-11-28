@@ -8,8 +8,6 @@ export interface IUser extends Document {
   phone?: string;
   role: UserRole;
   account_status: AccountStatus;
-  created_at: Date;
-  updated_at: Date;
 }
 
 const UserSchema = new Schema<IUser>(
@@ -19,35 +17,35 @@ const UserSchema = new Schema<IUser>(
       required: true,
       unique: true,
       lowercase: true,
-      trim: true
+      trim: true,
     },
     password_hash: {
       type: String,
-      required: true
+      required: true,
     },
     name: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
     phone: {
       type: String,
-      trim: true
+      trim: true,
     },
     role: {
       type: String,
       enum: Object.values(UserRole),
-      default: UserRole.TOURIST
+      default: UserRole.TOURIST,
     },
     account_status: {
       type: String,
       enum: Object.values(AccountStatus),
-      default: AccountStatus.PENDING_VERIFICATION
-    }
+      default: AccountStatus.PENDING_VERIFICATION,
+    },
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 // Indexes

@@ -1,5 +1,14 @@
 import { Router } from 'express';
-import { register, login, getProfile, updateProfile } from '../controllers/auth.controller';
+import {
+  forgotPassword,
+  getProfile,
+  login,
+  register,
+  resendVerification,
+  resetPassword,
+  updateProfile,
+  verifyEmail,
+} from '../controllers/auth.controller';
 import { authenticate } from '../middleware/auth.middleware';
 
 const router: Router = Router();
@@ -11,10 +20,11 @@ const router: Router = Router();
  *     tags: [Auth]
  *     summary: Create an account
  *     description: |
- *       Registers a tourist by default. Provider roles (`hotel_owner`,
- *       `photographer`, `vehicle_provider`) and `admin` are accepted so the demo
- *       dataset can be provisioned, but self-service signup sends `tourist`.
- *       The password is hashed with bcrypt and is never returned.
+ *       Registers a tourist by default. Self-service signup may only choose
+ *       `tourist`, `hotel_owner`, `photographer` or `vehicle_provider` —
+ *       `admin` is rejected and `account_status` is ignored, so a visitor can
+ *       never self-grant elevated access. The password is hashed with bcrypt and
+ *       is never returned.
  *     security: []
  *     requestBody:
  *       required: true
@@ -66,6 +76,118 @@ router.post('/login', login);
 
 /**
  * @openapi
+ * /auth/verify-email:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Confirm an email address with the token from the verification mail
+ *     description: |
+ *       The token is single-use, valid for 24 hours and stored only as a hash.
+ *       Success activates the account so it can sign in.
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [token]
+ *             properties:
+ *               token:
+ *                 type: string
+ *     responses:
+ *       200:
+ *         description: Address verified; the account is now active.
+ *       400:
+ *         $ref: '#/components/responses/ValidationError'
+ */
+router.post('/verify-email', verifyEmail);
+
+/**
+ * @openapi
+ * /auth/resend-verification:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Send a fresh verification link to a pending account
+ *     description: Answers 200 whether or not the address exists, to avoid enumeration.
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email]
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 format: email
+ *     responses:
+ *       200:
+ *         description: A new link was sent if the account still needs one.
+ */
+router.post('/resend-verification', resendVerification);
+
+/**
+ * @openapi
+ * /auth/forgot-password:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Request a password reset link
+ *     description: Answers 200 with a generic message for any address, to avoid enumeration.
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [email]
+ *             properties:
+ *               email:
+ *                 type: string
+ *                 format: email
+ *     responses:
+ *       200:
+ *         description: A reset link was sent if the address has an account.
+ */
+router.post('/forgot-password', forgotPassword);
+
+/**
+ * @openapi
+ * /auth/reset-password:
+ *   post:
+ *     tags: [Auth]
+ *     summary: Set a new password using a reset token
+ *     description: |
+ *       The token is single-use and valid for one hour. Every other outstanding
+ *       reset token for the account is invalidated on success.
+ *     security: []
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [token, password, confirm_password]
+ *             properties:
+ *               token:
+ *                 type: string
+ *               password:
+ *                 type: string
+ *                 minLength: 8
+ *               confirm_password:
+ *                 type: string
+ *                 minLength: 8
+ *     responses:
+ *       200:
+ *         description: Password updated.
+ *       400:
+ *         $ref: '#/components/responses/ValidationError'
+ */
+router.post('/reset-password', resetPassword);
+
+/**
+ * @openapi
  * /auth/profile:
  *   get:
  *     tags: [Auth]
@@ -73,23 +195,6 @@ router.post('/login', login);
  *     responses:
  *       200:
  *         description: The account (without the password hash) plus the traveller profile.
- *         content:
- *           application/json:
- *             schema:
- *               type: object
- *               properties:
- *                 success:
- *                   type: boolean
- *                   example: true
- *                 data:
- *                   type: object
- *                   properties:
- *                     user:
- *                       $ref: '#/components/schemas/User'
- *                     profile:
- *                       allOf:
- *                         - $ref: '#/components/schemas/Profile'
- *                       nullable: true
  *       401:
  *         $ref: '#/components/responses/Unauthorized'
  */

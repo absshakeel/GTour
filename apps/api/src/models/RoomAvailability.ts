@@ -7,8 +7,6 @@ export interface IRoomAvailability extends Document {
   available_rooms: number;
   price_override?: number;
   status: 'available' | 'unavailable' | 'partial';
-  created_at: Date;
-  updated_at: Date;
 }
 
 const RoomAvailabilitySchema = new Schema<IRoomAvailability>(
@@ -16,7 +14,7 @@ const RoomAvailabilitySchema = new Schema<IRoomAvailability>(
     room_id: {
       type: Schema.Types.ObjectId,
       ref: 'Room',
-      required: true
+      required: true,
     },
     date: {
       type: Date,
@@ -25,26 +23,26 @@ const RoomAvailabilitySchema = new Schema<IRoomAvailability>(
       // Normalize to UTC midnight. Without this, two writes for the same
       // calendar night with different times would create duplicate documents
       // and defeat the composite unique index.
-      set: (value: Date | string) => startOfUtcDay(value)
+      set: (value: Date | string) => startOfUtcDay(value),
     },
     available_rooms: {
       type: Number,
       required: true,
-      min: 0
+      min: 0,
     },
     price_override: {
       type: Number,
-      min: 0
+      min: 0,
     },
     status: {
       type: String,
       enum: ['available', 'unavailable', 'partial'],
-      default: 'available'
-    }
+      default: 'available',
+    },
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 // One record per room per night — this is the ERD composite key and also what

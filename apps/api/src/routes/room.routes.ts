@@ -188,7 +188,7 @@ router.post(
   '/:id/availability',
   authenticate,
   authorize(UserRole.HOTEL_OWNER, UserRole.ADMIN),
-  createRoomAvailability
+  createRoomAvailability,
 );
 
 /**
@@ -229,7 +229,7 @@ router.post(
   '/:id/availability/bulk',
   authenticate,
   authorize(UserRole.HOTEL_OWNER, UserRole.ADMIN),
-  bulkUpsertRoomAvailability
+  bulkUpsertRoomAvailability,
 );
 
 /**

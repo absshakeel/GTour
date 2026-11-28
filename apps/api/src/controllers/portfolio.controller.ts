@@ -33,7 +33,7 @@ export const getPortfolioByService = async (
 ): Promise<void> => {
   try {
     const serviceId = assertObjectId(req.params.serviceId, 'service id');
-    const portfolio = await Portfolio.find({ service_id: serviceId }).sort({ created_at: -1 });
+    const portfolio = await Portfolio.find({ service_id: serviceId }).sort({ createdAt: -1 });
 
     res.json({ success: true, portfolio });
   } catch (error) {

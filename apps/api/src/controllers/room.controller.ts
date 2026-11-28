@@ -45,7 +45,7 @@ async function loadOwnedRoom(req: AuthRequest, roomId: string) {
 export const getRoomsByHotel = async (
   req: AuthRequest,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const hotelId = assertObjectId(req.params.hotelId, 'hotel id');
@@ -57,7 +57,11 @@ export const getRoomsByHotel = async (
   }
 };
 
-export const getRoomById = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const getRoomById = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'room id');
     const room = await Room.findById(id);
@@ -72,7 +76,11 @@ export const getRoomById = async (req: AuthRequest, res: Response, next: NextFun
   }
 };
 
-export const createRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const createRoom = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const data = parseOrThrow(createRoomSchema, req.body);
     const hotelId = assertObjectId(data.hotel_id, 'hotel id');
@@ -86,7 +94,11 @@ export const createRoom = async (req: AuthRequest, res: Response, next: NextFunc
   }
 };
 
-export const updateRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const updateRoom = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'room id');
     const data = parseOrThrow(updateRoomSchema, req.body);
@@ -101,7 +113,11 @@ export const updateRoom = async (req: AuthRequest, res: Response, next: NextFunc
   }
 };
 
-export const deleteRoom = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const deleteRoom = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'room id');
     const room = await loadOwnedRoom(req, id);
@@ -123,7 +139,7 @@ export const deleteRoom = async (req: AuthRequest, res: Response, next: NextFunc
 export const getRoomAvailability = async (
   req: AuthRequest,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'room id');
@@ -156,7 +172,11 @@ export const getRoomAvailability = async (
  * Authoritative price quote for a stay. The booking UI calls this before
  * creating a booking so the total it shows is the server's number.
  */
-export const getRoomQuote = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const getRoomQuote = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'room id');
     const query = parseOrThrow(roomQuoteSchema, req.query);
@@ -177,7 +197,7 @@ export const getRoomQuote = async (req: AuthRequest, res: Response, next: NextFu
 export const createRoomAvailability = async (
   req: AuthRequest,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'room id');
@@ -191,7 +211,7 @@ export const createRoomAvailability = async (
       throw new ApiError(
         `available_rooms cannot exceed the room inventory of ${room.total_rooms}`,
         400,
-        'INVENTORY_EXCEEDED'
+        'INVENTORY_EXCEEDED',
       );
     }
 
@@ -206,7 +226,7 @@ export const createRoomAvailability = async (
         },
         $setOnInsert: { room_id: room._id, date },
       },
-      { new: true, upsert: true, runValidators: true }
+      { new: true, upsert: true, runValidators: true },
     );
 
     res.status(201).json({ success: true, availability });
@@ -219,7 +239,7 @@ export const createRoomAvailability = async (
 export const bulkUpsertRoomAvailability = async (
   req: AuthRequest,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'room id');
@@ -233,7 +253,7 @@ export const bulkUpsertRoomAvailability = async (
       throw new ApiError(
         `available_rooms cannot exceed the room inventory of ${room.total_rooms}`,
         400,
-        'INVENTORY_EXCEEDED'
+        'INVENTORY_EXCEEDED',
       );
     }
 

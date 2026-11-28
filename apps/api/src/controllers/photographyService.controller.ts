@@ -99,6 +99,9 @@ export const createPhotographyService = async (
 
     const service = await PhotographyService.create({
       ...data,
+      // A package without an explicit destination is sold at the photographer's
+      // base destination, so every package is reachable from a destination page.
+      destination_id: data.destination_id ?? photographer.destination_id,
       photographer_id: photographer._id,
     });
 

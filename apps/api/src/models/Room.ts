@@ -9,8 +9,6 @@ export interface IRoom extends Document {
   total_rooms: number;
   amenities: string[];
   images: string[];
-  created_at: Date;
-  updated_at: Date;
 }
 
 const RoomSchema = new Schema<IRoom>(
@@ -18,27 +16,27 @@ const RoomSchema = new Schema<IRoom>(
     hotel_id: {
       type: Schema.Types.ObjectId,
       ref: 'Hotel',
-      required: true
+      required: true,
     },
     room_type: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
     bed_type: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
     capacity: {
       type: Number,
       required: true,
-      min: 1
+      min: 1,
     },
     price_per_night: {
       type: Number,
       required: true,
-      min: 0
+      min: 0,
     },
     // Physical inventory for this room type. Used as the fallback nightly
     // availability when no RoomAvailability override exists for a date.
@@ -46,22 +44,22 @@ const RoomSchema = new Schema<IRoom>(
       type: Number,
       required: true,
       min: 1,
-      default: 1
+      default: 1,
     },
     amenities: [
       {
-        type: String
-      }
+        type: String,
+      },
     ],
     images: [
       {
-        type: String
-      }
-    ]
+        type: String,
+      },
+    ],
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 RoomSchema.index({ hotel_id: 1 });

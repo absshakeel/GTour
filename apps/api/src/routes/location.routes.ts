@@ -1,6 +1,12 @@
 import { Router } from 'express';
 import { authenticate, authorize } from '../middleware/auth.middleware';
-import { getAllLocations, getLocationById, createLocation, updateLocation, deleteLocation } from '../controllers/location.controller';
+import {
+  getAllLocations,
+  getLocationById,
+  createLocation,
+  updateLocation,
+  deleteLocation,
+} from '../controllers/location.controller';
 
 const router: Router = Router();
 

@@ -4,7 +4,12 @@ import Hotel from '../models/Hotel';
 import Room from '../models/Room';
 import RoomAvailability from '../models/RoomAvailability';
 import Booking from '../models/Booking';
-import { createHotelSchema, hotelSearchSchema, updateHotelSchema, HotelSearchInput } from '@gtour/validation';
+import {
+  createHotelSchema,
+  hotelSearchSchema,
+  updateHotelSchema,
+  HotelSearchInput,
+} from '@gtour/validation';
 import { UserRole } from '@gtour/shared-types';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { ApiError } from '../utils/ApiError';
@@ -130,18 +135,18 @@ async function buildHotelQuery(parsed: HotelSearchInput): Promise<Record<string,
  * Public hotel list. Supports the same filters as /search and paginates with a
  * stable sort so the browse UI can page through results.
  */
-export const getAllHotels = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const getAllHotels = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const parsed = parseOrThrow(hotelSearchSchema, req.query);
 
     // A half-specified stay cannot be evaluated, so it is rejected rather than
     // silently ignored — otherwise the UI would show rooms that are not free.
     if (Boolean(parsed.check_in) !== Boolean(parsed.check_out)) {
-      throw new ApiError(
-        'check_in and check_out must be provided together',
-        400,
-        'INVALID_DATES'
-      );
+      throw new ApiError('check_in and check_out must be provided together', 400, 'INVALID_DATES');
     }
 
     const query = await buildHotelQuery(parsed);
@@ -192,7 +197,11 @@ export const getAllHotels = async (req: AuthRequest, res: Response, next: NextFu
 
 export const searchHotels = getAllHotels;
 
-export const getHotelById = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const getHotelById = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'hotel id');
     const hotel = await Hotel.findById(id).populate('destination_id', 'name country region');
@@ -209,7 +218,11 @@ export const getHotelById = async (req: AuthRequest, res: Response, next: NextFu
 };
 
 /** The authenticated owner's own properties — the dashboard entry point. */
-export const getMyHotels = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const getMyHotels = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     if (!req.user) {
       throw new ApiError('Not authenticated', 401, 'NOT_AUTHENTICATED');
@@ -242,7 +255,11 @@ async function loadOwnedHotel(req: AuthRequest, id: string) {
   return hotel;
 }
 
-export const createHotel = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const createHotel = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     if (!req.user) {
       throw new ApiError('Not authenticated', 401, 'NOT_AUTHENTICATED');
@@ -263,7 +280,11 @@ export const createHotel = async (req: AuthRequest, res: Response, next: NextFun
   }
 };
 
-export const updateHotel = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const updateHotel = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'hotel id');
     const data = parseOrThrow(updateHotelSchema, req.body);
@@ -282,7 +303,11 @@ export const updateHotel = async (req: AuthRequest, res: Response, next: NextFun
   }
 };
 
-export const deleteHotel = async (req: AuthRequest, res: Response, next: NextFunction): Promise<void> => {
+export const deleteHotel = async (
+  req: AuthRequest,
+  res: Response,
+  next: NextFunction,
+): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'hotel id');
     const hotel = await loadOwnedHotel(req, id);
@@ -300,7 +325,7 @@ export const deleteHotel = async (req: AuthRequest, res: Response, next: NextFun
       throw new ApiError(
         'Hotel has active bookings and cannot be deleted',
         409,
-        'HOTEL_HAS_ACTIVE_BOOKINGS'
+        'HOTEL_HAS_ACTIVE_BOOKINGS',
       );
     }
 

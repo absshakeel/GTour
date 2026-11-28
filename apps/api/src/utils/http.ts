@@ -30,3 +30,14 @@ export function parseOrThrow<T>(schema: { parse: (value: unknown) => T }, value:
     throw error;
   }
 }
+
+/** MongoDB's duplicate-key error code. */
+const DUPLICATE_KEY_CODE = 11000;
+
+/**
+ * True when a write lost a uniqueness race. Callers turn this into a 409 rather
+ * than a 500, since it means "someone else already created this".
+ */
+export function isDuplicateKeyError(error: unknown): boolean {
+  return (error as { code?: number })?.code === DUPLICATE_KEY_CODE;
+}

@@ -4,12 +4,14 @@ import { PutObjectCommand } from '@aws-sdk/client-s3';
 import { getR2Client, getR2Config, isR2Configured } from '../config/r2';
 import { ApiError } from './ApiError';
 
-export async function uploadImageToR2(file: Express.Multer.File): Promise<{ url: string; key: string }> {
+export async function uploadImageToR2(
+  file: Express.Multer.File,
+): Promise<{ url: string; key: string }> {
   if (!isR2Configured()) {
     throw new ApiError(
       'Image upload is not configured. Please set Cloudflare R2 environment variables.',
       500,
-      'R2_NOT_CONFIGURED'
+      'R2_NOT_CONFIGURED',
     );
   }
 
@@ -24,7 +26,7 @@ export async function uploadImageToR2(file: Express.Multer.File): Promise<{ url:
       throw new ApiError(
         'R2_PUBLIC_URL must be a public bucket URL (r2.dev subdomain or custom domain), not the S3 API endpoint. Enable Public Access (r2.dev) or connect a custom domain in Cloudflare R2 bucket settings and set R2_PUBLIC_URL to that URL.',
         500,
-        'R2_PUBLIC_URL_INVALID'
+        'R2_PUBLIC_URL_INVALID',
       );
     }
   } catch (e) {
@@ -39,7 +41,7 @@ export async function uploadImageToR2(file: Express.Multer.File): Promise<{ url:
       Body: file.buffer,
       ContentType: file.mimetype || 'application/octet-stream',
       CacheControl: 'public, max-age=31536000, immutable',
-    })
+    }),
   );
 
   return {

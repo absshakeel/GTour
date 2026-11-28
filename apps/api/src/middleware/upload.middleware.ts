@@ -1,6 +1,10 @@
 import multer from 'multer';
 
-function fileFilter(_req: Express.Request, file: Express.Multer.File, cb: multer.FileFilterCallback) {
+function fileFilter(
+  _req: Express.Request,
+  file: Express.Multer.File,
+  cb: multer.FileFilterCallback,
+) {
   if (file.mimetype && file.mimetype.startsWith('image/')) return cb(null, true);
   cb(new Error('Only image files are allowed'));
 }
@@ -11,4 +15,3 @@ export const uploadImage = multer({
   fileFilter,
   limits: { fileSize: 10 * 1024 * 1024 },
 });
-

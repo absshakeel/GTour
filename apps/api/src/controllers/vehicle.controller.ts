@@ -5,6 +5,7 @@ import {
   bulkVehicleAvailabilitySchema,
   createVehicleSchema,
   createVehicleAvailabilitySchema,
+  destinationFilterSchema,
   updateVehicleSchema,
   vehicleQuoteSchema,
 } from '@gtour/validation';
@@ -42,8 +43,16 @@ export const getAllVehicles = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const vehicles = await Vehicle.find()
-      .populate('provider_id', 'name')
+    const filters = parseOrThrow(destinationFilterSchema, req.query);
+    const query: Record<string, unknown> = {};
+
+    if (filters.destination_id) {
+      query.destination_id = assertObjectId(filters.destination_id, 'destination id');
+    }
+
+    const vehicles = await Vehicle.find(query)
+      .populate('provider_id', 'name user_id')
+      .populate('destination_id', 'name')
       .sort({ price_per_day: 1 });
 
     res.json({
@@ -107,7 +116,13 @@ export const createVehicle = async (
       );
     }
 
-    const vehicle = await Vehicle.create({ ...data, provider_id: provider._id });
+    const vehicle = await Vehicle.create({
+      ...data,
+      // A vehicle without an explicit destination is based at the provider's
+      // home destination, keeping every listing destination-scoped.
+      destination_id: data.destination_id ?? provider.destination_id,
+      provider_id: provider._id,
+    });
 
     res.status(201).json({
       success: true,

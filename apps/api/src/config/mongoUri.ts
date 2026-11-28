@@ -32,7 +32,8 @@ export function databaseNameFromUri(uri: string): string | undefined {
 
   const afterScheme = base.slice(schemeIndex + 3);
   const credentialsIndex = afterScheme.lastIndexOf('@');
-  const hostAndPath = credentialsIndex === -1 ? afterScheme : afterScheme.slice(credentialsIndex + 1);
+  const hostAndPath =
+    credentialsIndex === -1 ? afterScheme : afterScheme.slice(credentialsIndex + 1);
 
   const slashIndex = hostAndPath.indexOf('/');
   if (slashIndex === -1) return undefined;
@@ -57,14 +58,21 @@ export interface ResolvedMongoUri {
  *   to the local development URI.
  * @param fallbackDbName Database to use when the URI omits one.
  */
-export function resolveMongoUri(rawUri?: string, fallbackDbName: string = DEFAULT_DB_NAME): ResolvedMongoUri {
+export function resolveMongoUri(
+  rawUri?: string,
+  fallbackDbName: string = DEFAULT_DB_NAME,
+): ResolvedMongoUri {
   const uri = (rawUri ?? process.env.MONGODB_URI ?? DEFAULT_MONGODB_URI).trim();
   const dbName = databaseNameFromUri(uri);
 
   if (dbName) return { uri, dbName, hadDbName: true };
 
   const { base, query } = splitQuery(uri);
-  return { uri: `${base.replace(/\/+$/, '')}/${fallbackDbName}${query}`, dbName: fallbackDbName, hadDbName: false };
+  return {
+    uri: `${base.replace(/\/+$/, '')}/${fallbackDbName}${query}`,
+    dbName: fallbackDbName,
+    hadDbName: false,
+  };
 }
 
 export default resolveMongoUri;

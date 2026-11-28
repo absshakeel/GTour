@@ -2,6 +2,8 @@ import mongoose, { Schema, Document } from 'mongoose';
 
 export interface IPhotographyService extends Document {
   photographer_id: mongoose.Types.ObjectId;
+  /** Destination this package is sold in. Defaults to the photographer's base. */
+  destination_id: mongoose.Types.ObjectId;
   name: string;
   description: string;
   price_per_session: number;
@@ -13,8 +15,6 @@ export interface IPhotographyService extends Document {
   /** Providers can hide a service without deleting its history. */
   is_active?: boolean;
   images: string[];
-  created_at: Date;
-  updated_at: Date;
 }
 
 const PhotographyServiceSchema = new Schema<IPhotographyService>(
@@ -22,6 +22,13 @@ const PhotographyServiceSchema = new Schema<IPhotographyService>(
     photographer_id: {
       type: Schema.Types.ObjectId,
       ref: 'Photographer',
+      required: true,
+    },
+    // A package is scoped to one destination so destination pages and the
+    // tourist dashboard can list it without loading every photographer.
+    destination_id: {
+      type: Schema.Types.ObjectId,
+      ref: 'Destination',
       required: true,
     },
     name: {
@@ -67,6 +74,7 @@ const PhotographyServiceSchema = new Schema<IPhotographyService>(
 );
 
 PhotographyServiceSchema.index({ photographer_id: 1 });
+PhotographyServiceSchema.index({ destination_id: 1 });
 PhotographyServiceSchema.index({ price_per_session: 1 });
 
 export default mongoose.model<IPhotographyService>('PhotographyService', PhotographyServiceSchema);

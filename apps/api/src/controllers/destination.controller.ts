@@ -1,6 +1,5 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose from 'mongoose';
-import { ZodError } from 'zod';
 import Destination from '../models/Destination';
 import Category from '../models/Category';
 import Location from '../models/Location';
@@ -10,6 +9,7 @@ import {
   updateDestinationSchema,
 } from '@gtour/validation';
 import { ApiError } from '../utils/ApiError';
+import { handleZod } from '../utils/http';
 
 const SORT_FIELDS: Record<string, string> = {
   rating: 'average_rating',
@@ -26,16 +26,10 @@ function assertObjectId(id: string | string[] | undefined, label = 'id'): string
   return value;
 }
 
-function handleZod(error: unknown): never | void {
-  if (error instanceof ZodError) {
-    throw new ApiError('Validation failed', 400, 'VALIDATION_ERROR', error.flatten());
-  }
-}
-
 export const getAllDestinations = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const parsed = destinationSearchSchema.parse(req.query);
@@ -76,7 +70,7 @@ export const getAllDestinations = async (
 export const getDestinationById = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'destination id');
@@ -100,7 +94,7 @@ export const getDestinationById = async (
 export const searchDestinations = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const parsed = destinationSearchSchema.parse(req.query);
@@ -149,7 +143,7 @@ export const searchDestinations = async (
 export const createDestination = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const data = createDestinationSchema.parse(req.body);
@@ -183,7 +177,7 @@ export const createDestination = async (
 export const updateDestination = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'destination id');
@@ -191,11 +185,10 @@ export const updateDestination = async (
     if (data.category_id) assertObjectId(data.category_id, 'category_id');
     if (data.location_id) assertObjectId(data.location_id, 'location_id');
 
-    const destination = await Destination.findOneAndUpdate(
-      { _id: id, archived_at: null },
-      data,
-      { new: true, runValidators: true }
-    )
+    const destination = await Destination.findOneAndUpdate({ _id: id, archived_at: null }, data, {
+      new: true,
+      runValidators: true,
+    })
       .populate('category_id', 'name icon')
       .populate('location_id', 'name country region');
 
@@ -217,14 +210,14 @@ export const updateDestination = async (
 export const deleteDestination = async (
   req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const id = assertObjectId(req.params.id, 'destination id');
     const destination = await Destination.findOneAndUpdate(
       { _id: id, archived_at: null },
       { archived_at: new Date() },
-      { new: true }
+      { new: true },
     );
     if (!destination) {
       throw new ApiError('Destination not found', 404, 'DESTINATION_NOT_FOUND');
@@ -239,7 +232,7 @@ export const deleteDestination = async (
 export const getDestinationFilters = async (
   _req: Request,
   res: Response,
-  next: NextFunction
+  next: NextFunction,
 ): Promise<void> => {
   try {
     const [categories, locations] = await Promise.all([

@@ -12,18 +12,18 @@ const CategorySchema = new Schema<ICategory>(
       type: String,
       required: true,
       unique: true,
-      trim: true
+      trim: true,
     },
     description: {
-      type: String
+      type: String,
     },
     icon: {
-      type: String
-    }
+      type: String,
+    },
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 // `name` is already indexed by the path-level `unique: true` above.

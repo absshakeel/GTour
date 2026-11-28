@@ -2,6 +2,8 @@ import dotenv from 'dotenv';
 import fs from 'fs';
 import path from 'path';
 import { initCurrency } from './currency';
+import { initMailer } from './mailer';
+import { initSslcommerz } from './sslcommerz';
 
 /**
  * Load environment variables from `.env` files.
@@ -35,6 +37,8 @@ export function loadEnv(): void {
   // seed scripts, and the test harness, which keeps the active currency
   // consistent everywhere.
   initCurrency();
+  initSslcommerz();
+  initMailer();
 }
 
 export default loadEnv;

@@ -5,7 +5,11 @@ import PhotographyService from '../models/PhotographyService';
 import Portfolio from '../models/Portfolio';
 import Booking from '../models/Booking';
 import User from '../models/User';
-import { createPhotographerSchema, updatePhotographerSchema } from '@gtour/validation';
+import {
+  createPhotographerSchema,
+  destinationFilterSchema,
+  updatePhotographerSchema,
+} from '@gtour/validation';
 import { UserRole } from '@gtour/shared-types';
 import { AuthRequest } from '../middleware/auth.middleware';
 import { ApiError } from '../utils/ApiError';
@@ -64,7 +68,28 @@ export const getAllPhotographers = async (
   next: NextFunction,
 ): Promise<void> => {
   try {
-    const photographers = await Photographer.find()
+    const filters = parseOrThrow(destinationFilterSchema, req.query);
+    const query: Record<string, unknown> = {};
+
+    // Destination is the primary browse axis, so the destination page and the
+    // destination-filtered directory share this one query path. A photographer
+    // qualifies for a destination when their profile is based there *or* when
+    // they publish a service there, which is what a destination page needs to
+    // show: a Dhaka-based shooter still works Cox's Bazar.
+    if (filters.destination_id) {
+      const destinationId = assertObjectId(filters.destination_id, 'destination id');
+      const servicePhotographerIds = await PhotographyService.find({
+        destination_id: destinationId,
+        is_active: { $ne: false },
+      }).distinct('photographer_id');
+
+      query.$or = [
+        { destination_id: destinationId },
+        { _id: { $in: servicePhotographerIds } },
+      ];
+    }
+
+    const photographers = await Photographer.find(query)
       .populate('destination_id', 'name')
       .sort({ rating: -1 });
 
@@ -94,8 +119,10 @@ export const getPhotographerById = async (
       PhotographyService.find({
         photographer_id: photographer._id,
         is_active: { $ne: false },
-      }).sort({ price_per_session: 1 }),
-      Portfolio.find({ photographer_id: photographer._id }).sort({ created_at: -1 }),
+      })
+        .populate('destination_id', 'name')
+        .sort({ price_per_session: 1 }),
+      Portfolio.find({ photographer_id: photographer._id }).sort({ createdAt: -1 }),
     ]);
 
     res.json({
@@ -214,16 +241,24 @@ export const getMyPhotographerProfile = async (
       return;
     }
 
+    await photographer.populate('destination_id', 'name');
+
     const serviceIds = await PhotographyService.distinct('_id', {
       photographer_id: photographer._id,
     });
 
     const [services, portfolio, bookings] = await Promise.all([
-      PhotographyService.find({ photographer_id: photographer._id }).sort({ price_per_session: 1 }),
-      Portfolio.find({ photographer_id: photographer._id }).sort({ created_at: -1 }),
+      PhotographyService.find({ photographer_id: photographer._id })
+        .populate('destination_id', 'name')
+        .sort({ price_per_session: 1 }),
+      Portfolio.find({ photographer_id: photographer._id }).sort({ createdAt: -1 }),
       Booking.find({ photography_service_id: { $in: serviceIds } })
         .populate('user_id', 'name email')
-        .populate('photography_service_id', 'name price_per_session duration_hours')
+        .populate({
+          path: 'photography_service_id',
+          select: 'name price_per_session duration_hours destination_id',
+          populate: { path: 'destination_id', select: 'name' },
+        })
         .sort({ start_date: 1 }),
     ]);
 

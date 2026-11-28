@@ -5,8 +5,6 @@ export interface IPortfolio extends Document {
   service_id: mongoose.Types.ObjectId;
   images: string[];
   description?: string;
-  created_at: Date;
-  updated_at: Date;
 }
 
 const PortfolioSchema = new Schema<IPortfolio>(
@@ -14,25 +12,25 @@ const PortfolioSchema = new Schema<IPortfolio>(
     photographer_id: {
       type: Schema.Types.ObjectId,
       ref: 'Photographer',
-      required: true
+      required: true,
     },
     service_id: {
       type: Schema.Types.ObjectId,
       ref: 'PhotographyService',
-      required: true
+      required: true,
     },
     images: [
       {
-        type: String
-      }
+        type: String,
+      },
     ],
     description: {
-      type: String
-    }
+      type: String,
+    },
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 PortfolioSchema.index({ photographer_id: 1, service_id: 1 }, { unique: true });

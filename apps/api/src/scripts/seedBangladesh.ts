@@ -1,6 +1,13 @@
 import mongoose from 'mongoose';
 import bcrypt from 'bcryptjs';
-import { AccountStatus, BookingStatus, PaymentStatus, UserRole } from '@gtour/shared-types';
+import {
+  AccountStatus,
+  BookingStatus,
+  GatewayProvider,
+  PaymentStatus,
+  RefundStatus,
+  UserRole,
+} from '@gtour/shared-types';
 import { loadEnv } from '../config/env';
 import { resolveMongoUri } from '../config/mongoUri';
 import { currencyCode } from '../config/currency';
@@ -13,6 +20,7 @@ import Room from '../models/Room';
 import RoomAvailability from '../models/RoomAvailability';
 import Booking from '../models/Booking';
 import Payment from '../models/Payment';
+import { toMinor } from '../utils/money';
 import Photographer from '../models/Photographer';
 import PhotographyService from '../models/PhotographyService';
 import Portfolio from '../models/Portfolio';
@@ -59,7 +67,6 @@ function makeRandom(seed: number) {
 }
 
 const random = makeRandom(20260226);
-const pick = <T,>(items: T[]): T => items[Math.floor(random() * items.length) % items.length];
 const between = (min: number, max: number) => min + Math.floor(random() * (max - min + 1));
 const roundTo = (value: number, step = 50) => Math.round(value / step) * step;
 
@@ -82,22 +89,118 @@ function bookingReference(index: number): string {
 // ---------------------------------------------------------------------------
 
 const LOCATIONS = [
-  { name: "Cox's Bazar", region: 'Chittagong', latitude: 21.4272, longitude: 92.0058, description: 'Home of the longest natural sea beach in the world.' },
-  { name: "Saint Martin's Island", region: 'Chittagong', latitude: 20.6262, longitude: 92.3222, description: "Bangladesh's only coral island, in the Bay of Bengal." },
-  { name: 'Sundarbans', region: 'Khulna', latitude: 21.9497, longitude: 89.1833, description: 'The largest mangrove forest on earth and a UNESCO World Heritage Site.' },
-  { name: 'Srimangal', region: 'Sylhet', latitude: 24.3065, longitude: 91.7296, description: 'The tea capital of Bangladesh, ringed by low green hills.' },
-  { name: 'Jaflong', region: 'Sylhet', latitude: 25.1667, longitude: 92.0167, description: 'Riverine border village below the Khasi hills.' },
-  { name: 'Ratargul', region: 'Sylhet', latitude: 25.0, longitude: 91.9, description: 'A freshwater swamp forest flooded for much of the year.' },
-  { name: 'Tanguar Haor', region: 'Sylhet', latitude: 25.1544, longitude: 91.0869, description: 'A vast wetland of haors and beels in Sunamganj.' },
-  { name: 'Bholaganj', region: 'Sylhet', latitude: 25.1833, longitude: 91.6833, description: 'White stone quarries beside the Piyain river.' },
-  { name: 'Bandarban', region: 'Chittagong', latitude: 22.1953, longitude: 92.2183, description: 'The highest hills in Bangladesh, home to the Marma and Bawm communities.' },
-  { name: 'Rangamati', region: 'Chittagong', latitude: 22.6533, longitude: 92.173, description: 'Hill town wrapped around the Kaptai Lake.' },
-  { name: 'Kuakata', region: 'Barisal', latitude: 21.8167, longitude: 90.1167, description: 'A beach where both sunrise and sunset are visible over the sea.' },
-  { name: 'Dhaka', region: 'Dhaka', latitude: 23.8103, longitude: 90.4125, description: 'The capital: Mughal gardens, rickshaws, and a river full of boats.' },
-  { name: 'Sonargaon', region: 'Dhaka', latitude: 23.65, longitude: 90.6, description: 'The medieval capital of Bengal and its abandoned merchant quarter.' },
-  { name: 'Bagerhat', region: 'Khulna', latitude: 22.66, longitude: 89.8, description: 'City of mosques, founded by Khan Jahan Ali in the fifteenth century.' },
-  { name: 'Paharpur', region: 'Rajshahi', latitude: 25.0311, longitude: 88.9769, description: 'Ruins of the largest Buddhist monastery south of the Himalayas.' },
-  { name: 'Patenga', region: 'Chittagong', latitude: 22.2333, longitude: 91.8, description: 'The sea beach where the Karnaphuli meets the Bay of Bengal.' },
+  {
+    name: "Cox's Bazar",
+    region: 'Chittagong',
+    latitude: 21.4272,
+    longitude: 92.0058,
+    description: 'Home of the longest natural sea beach in the world.',
+  },
+  {
+    name: "Saint Martin's Island",
+    region: 'Chittagong',
+    latitude: 20.6262,
+    longitude: 92.3222,
+    description: "Bangladesh's only coral island, in the Bay of Bengal.",
+  },
+  {
+    name: 'Sundarbans',
+    region: 'Khulna',
+    latitude: 21.9497,
+    longitude: 89.1833,
+    description: 'The largest mangrove forest on earth and a UNESCO World Heritage Site.',
+  },
+  {
+    name: 'Srimangal',
+    region: 'Sylhet',
+    latitude: 24.3065,
+    longitude: 91.7296,
+    description: 'The tea capital of Bangladesh, ringed by low green hills.',
+  },
+  {
+    name: 'Jaflong',
+    region: 'Sylhet',
+    latitude: 25.1667,
+    longitude: 92.0167,
+    description: 'Riverine border village below the Khasi hills.',
+  },
+  {
+    name: 'Ratargul',
+    region: 'Sylhet',
+    latitude: 25.0,
+    longitude: 91.9,
+    description: 'A freshwater swamp forest flooded for much of the year.',
+  },
+  {
+    name: 'Tanguar Haor',
+    region: 'Sylhet',
+    latitude: 25.1544,
+    longitude: 91.0869,
+    description: 'A vast wetland of haors and beels in Sunamganj.',
+  },
+  {
+    name: 'Bholaganj',
+    region: 'Sylhet',
+    latitude: 25.1833,
+    longitude: 91.6833,
+    description: 'White stone quarries beside the Piyain river.',
+  },
+  {
+    name: 'Bandarban',
+    region: 'Chittagong',
+    latitude: 22.1953,
+    longitude: 92.2183,
+    description: 'The highest hills in Bangladesh, home to the Marma and Bawm communities.',
+  },
+  {
+    name: 'Rangamati',
+    region: 'Chittagong',
+    latitude: 22.6533,
+    longitude: 92.173,
+    description: 'Hill town wrapped around the Kaptai Lake.',
+  },
+  {
+    name: 'Kuakata',
+    region: 'Barisal',
+    latitude: 21.8167,
+    longitude: 90.1167,
+    description: 'A beach where both sunrise and sunset are visible over the sea.',
+  },
+  {
+    name: 'Dhaka',
+    region: 'Dhaka',
+    latitude: 23.8103,
+    longitude: 90.4125,
+    description: 'The capital: Mughal gardens, rickshaws, and a river full of boats.',
+  },
+  {
+    name: 'Sonargaon',
+    region: 'Dhaka',
+    latitude: 23.65,
+    longitude: 90.6,
+    description: 'The medieval capital of Bengal and its abandoned merchant quarter.',
+  },
+  {
+    name: 'Bagerhat',
+    region: 'Khulna',
+    latitude: 22.66,
+    longitude: 89.8,
+    description: 'City of mosques, founded by Khan Jahan Ali in the fifteenth century.',
+  },
+  {
+    name: 'Paharpur',
+    region: 'Rajshahi',
+    latitude: 25.0311,
+    longitude: 88.9769,
+    description: 'Ruins of the largest Buddhist monastery south of the Himalayas.',
+  },
+  {
+    name: 'Patenga',
+    region: 'Chittagong',
+    latitude: 22.2333,
+    longitude: 91.8,
+    description: 'The sea beach where the Karnaphuli meets the Bay of Bengal.',
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -105,22 +208,198 @@ const LOCATIONS = [
 // ---------------------------------------------------------------------------
 
 const DESTINATIONS = [
-  { name: `Cox's Bazar Beach`, location: "Cox's Bazar", category: 'Beach & Island', image: 'bd-coxs-bazar', budget: 12000, season: 'November to March', rating: 4.7, views: 4820, description: "One hundred and twenty kilometres of unbroken sand along the Bay of Bengal. Mornings belong to the fishermen and the beach ponies; evenings to the seafood stalls that set up along the shore." },
-  { name: "Saint Martin's Island", location: "Saint Martin's Island", category: 'Beach & Island', image: 'bd-saint-martin', budget: 18000, season: 'November to February', rating: 4.6, views: 2140, description: 'A tiny coral island reachable by a three-hour cruise from Teknaf. The water is clear enough to watch reef fish from a wooden boat, and the island is small enough to walk end to end.' },
-  { name: 'Sundarbans Mangrove Forest', location: 'Sundarbans', category: 'Wildlife & Safari', image: 'bd-sundarbans', budget: 22000, season: 'November to February', rating: 4.8, views: 3260, description: 'Tidal creeks threading through the largest mangrove forest in the world, and the last stronghold of the Royal Bengal tiger. Most visitors explore by boat, sleeping on board or in forest department rest houses.' },
-  { name: 'Srimangal Tea Gardens', location: 'Srimangal', category: 'Wellness & Retreat', image: 'bd-srimangal', budget: 9500, season: 'October to March', rating: 4.5, views: 1890, description: 'Rolling tea estates, the Lawachara rainforest, and seven-layer tea served at a roadside stall. The air is cool and the pace is slow, which is exactly the point.' },
-  { name: 'Bandarban Hill Tracts', location: 'Bandarban', category: 'Mountain & Nature', image: 'bd-bandarban', budget: 14000, season: 'November to February', rating: 4.7, views: 2760, description: 'Cloud-covered ridges, bamboo villages, and the trail to Nilgiri and Boga Lake. The highest peaks in Bangladesh are all here.' },
-  { name: 'Rangamati and Kaptai Lake', location: 'Rangamati', category: 'Mountain & Nature', image: 'bd-rangamati', budget: 11000, season: 'October to March', rating: 4.4, views: 1620, description: 'A hill town built along the shores of a man-made lake, connected to the mainland by a long wooden bridge. Boats run to floating markets and riverside villages.' },
-  { name: 'Kuakata Sea Beach', location: 'Kuakata', category: 'Beach & Island', image: 'bd-kuakata', budget: 10000, season: 'November to March', rating: 4.3, views: 1180, description: 'One of the few beaches where the sun can be seen rising and setting over the water. Fishing boats land here in the morning and the beach is quiet by dusk.' },
-  { name: 'Lalbagh Fort', location: 'Dhaka', category: 'Cultural & Heritage', image: 'bd-lalbagh-fort', budget: 3000, season: 'All year', rating: 4.2, views: 2410, description: 'An unfinished Mughal fort begun in 1678 by Prince Muhammad Azam. The tomb of Pari Bibi, a hammam, and a mosque stand inside walled gardens in the middle of old Dhaka.' },
-  { name: 'Ahsan Manzil Palace', location: 'Dhaka', category: 'Cultural & Heritage', image: 'bd-ahsan-manzil', budget: 3000, season: 'All year', rating: 4.4, views: 2070, description: 'The pink palace of the Nawabs of Dhaka, facing the Buriganga. Twenty-three rooms of period furniture, and a riverside terrace where boats still dock.' },
-  { name: 'Sonargaon Folk Art Museum', location: 'Sonargaon', category: 'Cultural & Heritage', image: 'bd-sonargaon', budget: 4000, season: 'October to March', rating: 4.1, views: 940, description: 'The abandoned merchant city of Panam Nagar, a single street of crumbling nineteenth-century Hindu trading houses, paired with a folk art and craft museum.' },
-  { name: 'Dhaka City Break', location: 'Dhaka', category: 'City Break', image: 'bd-dhaka-city', budget: 15000, season: 'November to February', rating: 4.3, views: 3980, description: 'Rickshaw rides through Old Dhaka, biryani at a century-old restaurant, the boat docks at Sadarghat, and the country\'s best museums and galleries.' },
-  { name: 'Sixty Dome Mosque', location: 'Bagerhat', category: 'Cultural & Heritage', image: 'bd-shat-gombuj', budget: 6000, season: 'October to March', rating: 4.6, views: 1370, description: 'The Shat Gombuj Masjid, built in the fifteenth century by Khan Jahan Ali, is the most impressive Sultanate monument in Bangladesh and a UNESCO World Heritage Site.' },
-  { name: 'Somapura Mahavihara', location: 'Paharpur', category: 'Cultural & Heritage', image: 'bd-paharpur', budget: 7000, season: 'October to March', rating: 4.5, views: 880, description: 'The excavated remains of an eighth-century Buddhist monastery, the largest such site in South Asia, with a stepped central temple and hundreds of monastic cells.' },
-  { name: 'Jaflong and Bholaganj', location: 'Jaflong', category: 'Mountain & Nature', image: 'bd-jaflong', budget: 8500, season: 'September to March', rating: 4.2, views: 1450, description: 'Clear green water running down from the Khasi hills, stone collectors wading midstream, and the tea gardens of the Sylhet border country close by.' },
-  { name: 'Tanguar Haor Wetlands', location: 'Tanguar Haor', category: 'Wildlife & Safari', image: 'bd-tanguar-haor', budget: 12000, season: 'August to March', rating: 4.7, views: 1660, description: 'A Ramsar wetland of open water and submerged villages in Sunamganj. In monsoon it becomes an inland sea; in winter it fills with migratory birds.' },
-  { name: 'Ratargul Swamp Forest', location: 'Ratargul', category: 'Adventure', image: 'bd-ratargul', budget: 6500, season: 'June to October', rating: 4.4, views: 1740, description: 'Trees standing in knee-deep water and narrow channels navigated by wooden dinghy. The forest is at its best in monsoon, when the water is high enough to row between the trunks.' },
+  {
+    name: `Cox's Bazar Beach`,
+    location: "Cox's Bazar",
+    category: 'Beach & Island',
+    image: 'bd-coxs-bazar',
+    budget: 12000,
+    season: 'November to March',
+    rating: 4.7,
+    views: 4820,
+    description:
+      'One hundred and twenty kilometres of unbroken sand along the Bay of Bengal. Mornings belong to the fishermen and the beach ponies; evenings to the seafood stalls that set up along the shore.',
+  },
+  {
+    name: "Saint Martin's Island",
+    location: "Saint Martin's Island",
+    category: 'Beach & Island',
+    image: 'bd-saint-martin',
+    budget: 18000,
+    season: 'November to February',
+    rating: 4.6,
+    views: 2140,
+    description:
+      'A tiny coral island reachable by a three-hour cruise from Teknaf. The water is clear enough to watch reef fish from a wooden boat, and the island is small enough to walk end to end.',
+  },
+  {
+    name: 'Sundarbans Mangrove Forest',
+    location: 'Sundarbans',
+    category: 'Wildlife & Safari',
+    image: 'bd-sundarbans',
+    budget: 22000,
+    season: 'November to February',
+    rating: 4.8,
+    views: 3260,
+    description:
+      'Tidal creeks threading through the largest mangrove forest in the world, and the last stronghold of the Royal Bengal tiger. Most visitors explore by boat, sleeping on board or in forest department rest houses.',
+  },
+  {
+    name: 'Srimangal Tea Gardens',
+    location: 'Srimangal',
+    category: 'Wellness & Retreat',
+    image: 'bd-srimangal',
+    budget: 9500,
+    season: 'October to March',
+    rating: 4.5,
+    views: 1890,
+    description:
+      'Rolling tea estates, the Lawachara rainforest, and seven-layer tea served at a roadside stall. The air is cool and the pace is slow, which is exactly the point.',
+  },
+  {
+    name: 'Bandarban Hill Tracts',
+    location: 'Bandarban',
+    category: 'Mountain & Nature',
+    image: 'bd-bandarban',
+    budget: 14000,
+    season: 'November to February',
+    rating: 4.7,
+    views: 2760,
+    description:
+      'Cloud-covered ridges, bamboo villages, and the trail to Nilgiri and Boga Lake. The highest peaks in Bangladesh are all here.',
+  },
+  {
+    name: 'Rangamati and Kaptai Lake',
+    location: 'Rangamati',
+    category: 'Mountain & Nature',
+    image: 'bd-rangamati',
+    budget: 11000,
+    season: 'October to March',
+    rating: 4.4,
+    views: 1620,
+    description:
+      'A hill town built along the shores of a man-made lake, connected to the mainland by a long wooden bridge. Boats run to floating markets and riverside villages.',
+  },
+  {
+    name: 'Kuakata Sea Beach',
+    location: 'Kuakata',
+    category: 'Beach & Island',
+    image: 'bd-kuakata',
+    budget: 10000,
+    season: 'November to March',
+    rating: 4.3,
+    views: 1180,
+    description:
+      'One of the few beaches where the sun can be seen rising and setting over the water. Fishing boats land here in the morning and the beach is quiet by dusk.',
+  },
+  {
+    name: 'Lalbagh Fort',
+    location: 'Dhaka',
+    category: 'Cultural & Heritage',
+    image: 'bd-lalbagh-fort',
+    budget: 3000,
+    season: 'All year',
+    rating: 4.2,
+    views: 2410,
+    description:
+      'An unfinished Mughal fort begun in 1678 by Prince Muhammad Azam. The tomb of Pari Bibi, a hammam, and a mosque stand inside walled gardens in the middle of old Dhaka.',
+  },
+  {
+    name: 'Ahsan Manzil Palace',
+    location: 'Dhaka',
+    category: 'Cultural & Heritage',
+    image: 'bd-ahsan-manzil',
+    budget: 3000,
+    season: 'All year',
+    rating: 4.4,
+    views: 2070,
+    description:
+      'The pink palace of the Nawabs of Dhaka, facing the Buriganga. Twenty-three rooms of period furniture, and a riverside terrace where boats still dock.',
+  },
+  {
+    name: 'Sonargaon Folk Art Museum',
+    location: 'Sonargaon',
+    category: 'Cultural & Heritage',
+    image: 'bd-sonargaon',
+    budget: 4000,
+    season: 'October to March',
+    rating: 4.1,
+    views: 940,
+    description:
+      'The abandoned merchant city of Panam Nagar, a single street of crumbling nineteenth-century Hindu trading houses, paired with a folk art and craft museum.',
+  },
+  {
+    name: 'Dhaka City Break',
+    location: 'Dhaka',
+    category: 'City Break',
+    image: 'bd-dhaka-city',
+    budget: 15000,
+    season: 'November to February',
+    rating: 4.3,
+    views: 3980,
+    description:
+      "Rickshaw rides through Old Dhaka, biryani at a century-old restaurant, the boat docks at Sadarghat, and the country's best museums and galleries.",
+  },
+  {
+    name: 'Sixty Dome Mosque',
+    location: 'Bagerhat',
+    category: 'Cultural & Heritage',
+    image: 'bd-shat-gombuj',
+    budget: 6000,
+    season: 'October to March',
+    rating: 4.6,
+    views: 1370,
+    description:
+      'The Shat Gombuj Masjid, built in the fifteenth century by Khan Jahan Ali, is the most impressive Sultanate monument in Bangladesh and a UNESCO World Heritage Site.',
+  },
+  {
+    name: 'Somapura Mahavihara',
+    location: 'Paharpur',
+    category: 'Cultural & Heritage',
+    image: 'bd-paharpur',
+    budget: 7000,
+    season: 'October to March',
+    rating: 4.5,
+    views: 880,
+    description:
+      'The excavated remains of an eighth-century Buddhist monastery, the largest such site in South Asia, with a stepped central temple and hundreds of monastic cells.',
+  },
+  {
+    name: 'Jaflong and Bholaganj',
+    location: 'Jaflong',
+    category: 'Mountain & Nature',
+    image: 'bd-jaflong',
+    budget: 8500,
+    season: 'September to March',
+    rating: 4.2,
+    views: 1450,
+    description:
+      'Clear green water running down from the Khasi hills, stone collectors wading midstream, and the tea gardens of the Sylhet border country close by.',
+  },
+  {
+    name: 'Tanguar Haor Wetlands',
+    location: 'Tanguar Haor',
+    category: 'Wildlife & Safari',
+    image: 'bd-tanguar-haor',
+    budget: 12000,
+    season: 'August to March',
+    rating: 4.7,
+    views: 1660,
+    description:
+      'A Ramsar wetland of open water and submerged villages in Sunamganj. In monsoon it becomes an inland sea; in winter it fills with migratory birds.',
+  },
+  {
+    name: 'Ratargul Swamp Forest',
+    location: 'Ratargul',
+    category: 'Adventure',
+    image: 'bd-ratargul',
+    budget: 6500,
+    season: 'June to October',
+    rating: 4.4,
+    views: 1740,
+    description:
+      'Trees standing in knee-deep water and narrow channels navigated by wooden dinghy. The forest is at its best in monsoon, when the water is high enough to row between the trunks.',
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -129,22 +408,82 @@ const DESTINATIONS = [
 
 const USERS = [
   // Tourists
-  { email: 'rafiul.islam@demo.gtour.bd', name: 'Rafiul Islam', phone: '+8801711234567', role: UserRole.TOURIST },
-  { email: 'nusrat.jahan@demo.gtour.bd', name: 'Nusrat Jahan', phone: '+8801811234568', role: UserRole.TOURIST },
-  { email: 'tanvir.ahmed@demo.gtour.bd', name: 'Tanvir Ahmed', phone: '+8801911234569', role: UserRole.TOURIST },
-  { email: 'sharmin.akter@demo.gtour.bd', name: 'Sharmin Akter', phone: '+8801611234570', role: UserRole.TOURIST },
-  { email: 'mahmudul.hasan@demo.gtour.bd', name: 'Mahmudul Hasan', phone: '+8801511234571', role: UserRole.TOURIST },
+  {
+    email: 'rafiul.islam@demo.gtour.bd',
+    name: 'Rafiul Islam',
+    phone: '+8801711234567',
+    role: UserRole.TOURIST,
+  },
+  {
+    email: 'nusrat.jahan@demo.gtour.bd',
+    name: 'Nusrat Jahan',
+    phone: '+8801811234568',
+    role: UserRole.TOURIST,
+  },
+  {
+    email: 'tanvir.ahmed@demo.gtour.bd',
+    name: 'Tanvir Ahmed',
+    phone: '+8801911234569',
+    role: UserRole.TOURIST,
+  },
+  {
+    email: 'sharmin.akter@demo.gtour.bd',
+    name: 'Sharmin Akter',
+    phone: '+8801611234570',
+    role: UserRole.TOURIST,
+  },
+  {
+    email: 'mahmudul.hasan@demo.gtour.bd',
+    name: 'Mahmudul Hasan',
+    phone: '+8801511234571',
+    role: UserRole.TOURIST,
+  },
   // Hotel owners
-  { email: 'sabbir.hossain@demo.gtour.bd', name: 'Sabbir Hossain', phone: '+8801711234580', role: UserRole.HOTEL_OWNER },
-  { email: 'farhana.rahman@demo.gtour.bd', name: 'Farhana Rahman', phone: '+8801811234581', role: UserRole.HOTEL_OWNER },
-  { email: 'imran.kabir@demo.gtour.bd', name: 'Imran Kabir', phone: '+8801911234582', role: UserRole.HOTEL_OWNER },
-  { email: 'sultana.zaman@demo.gtour.bd', name: 'Sultana Zaman', phone: '+8801611234583', role: UserRole.HOTEL_OWNER },
+  {
+    email: 'sabbir.hossain@demo.gtour.bd',
+    name: 'Sabbir Hossain',
+    phone: '+8801711234580',
+    role: UserRole.HOTEL_OWNER,
+  },
+  {
+    email: 'farhana.rahman@demo.gtour.bd',
+    name: 'Farhana Rahman',
+    phone: '+8801811234581',
+    role: UserRole.HOTEL_OWNER,
+  },
+  {
+    email: 'imran.kabir@demo.gtour.bd',
+    name: 'Imran Kabir',
+    phone: '+8801911234582',
+    role: UserRole.HOTEL_OWNER,
+  },
+  {
+    email: 'sultana.zaman@demo.gtour.bd',
+    name: 'Sultana Zaman',
+    phone: '+8801611234583',
+    role: UserRole.HOTEL_OWNER,
+  },
   // Photographer
-  { email: 'arif.chowdhury@demo.gtour.bd', name: 'Arif Chowdhury', phone: '+8801711234590', role: UserRole.PHOTOGRAPHER },
+  {
+    email: 'arif.chowdhury@demo.gtour.bd',
+    name: 'Arif Chowdhury',
+    phone: '+8801711234590',
+    role: UserRole.PHOTOGRAPHER,
+  },
   // Vehicle provider
-  { email: 'jasim.uddin@demo.gtour.bd', name: 'Jasim Uddin', phone: '+8801811234595', role: UserRole.VEHICLE_PROVIDER },
+  {
+    email: 'jasim.uddin@demo.gtour.bd',
+    name: 'Jasim Uddin',
+    phone: '+8801811234595',
+    role: UserRole.VEHICLE_PROVIDER,
+  },
   // Admin
-  { email: 'admin@demo.gtour.bd', name: 'Shahidul Alam', phone: '+8801711000001', role: UserRole.ADMIN },
+  {
+    email: 'admin@demo.gtour.bd',
+    name: 'Shahidul Alam',
+    phone: '+8801711000001',
+    role: UserRole.ADMIN,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -153,19 +492,58 @@ const USERS = [
 
 const HOTELS = [
   {
-    name: 'Ocean Pearl Cox\'s Bazar',
+    name: "Ocean Pearl Cox's Bazar",
     ownerEmail: 'sabbir.hossain@demo.gtour.bd',
     destination: `Cox's Bazar Beach`,
-    address: 'Plot 12, Hotel Motel Zone, Kolatoli Road, Cox\'s Bazar 4700',
+    address: "Plot 12, Hotel Motel Zone, Kolatoli Road, Cox's Bazar 4700",
     phone: '+88034162701',
     email: 'reservations@oceanpearlcbr.demo.bd',
     rating: 4.6,
     images: [HOTEL_PHOTOS.beachfront, HOTEL_PHOTOS.resort, HOTEL_PHOTOS.room],
-    description: 'A 42-room seafront hotel two minutes from Kolatoli beach. Rooms face either the Bay of Bengal or the swimming pool, and the rooftop restaurant serves fresh catch every evening.',
+    description:
+      'A 42-room seafront hotel two minutes from Kolatoli beach. Rooms face either the Bay of Bengal or the swimming pool, and the rooftop restaurant serves fresh catch every evening.',
     rooms: [
-      { room_type: 'Non-AC Standard Twin', bed_type: '2 Single Beds', capacity: 3, price_per_night: 3200, total_rooms: 10, amenities: ['Free WiFi', 'Breakfast included', 'Room service', 'Hot water', 'Cable TV'], images: [HOTEL_PHOTOS.room] },
-      { room_type: 'AC Deluxe Sea View', bed_type: '1 King Bed', capacity: 3, price_per_night: 6500, total_rooms: 14, amenities: ['Air conditioning', 'Sea view balcony', 'Free WiFi', 'Breakfast included', 'Mini fridge', 'Room service'], images: [HOTEL_PHOTOS.room, HOTEL_PHOTOS.beachfront] },
-      { room_type: 'Executive Family Suite', bed_type: '1 King + 2 Single Beds', capacity: 6, price_per_night: 11500, total_rooms: 6, amenities: ['Air conditioning', 'Sea view balcony', 'Living area', 'Free WiFi', 'Breakfast included', 'Mini bar'], images: [HOTEL_PHOTOS.resort, HOTEL_PHOTOS.room] },
+      {
+        room_type: 'Non-AC Standard Twin',
+        bed_type: '2 Single Beds',
+        capacity: 3,
+        price_per_night: 3200,
+        total_rooms: 10,
+        amenities: ['Free WiFi', 'Breakfast included', 'Room service', 'Hot water', 'Cable TV'],
+        images: [HOTEL_PHOTOS.room],
+      },
+      {
+        room_type: 'AC Deluxe Sea View',
+        bed_type: '1 King Bed',
+        capacity: 3,
+        price_per_night: 6500,
+        total_rooms: 14,
+        amenities: [
+          'Air conditioning',
+          'Sea view balcony',
+          'Free WiFi',
+          'Breakfast included',
+          'Mini fridge',
+          'Room service',
+        ],
+        images: [HOTEL_PHOTOS.room, HOTEL_PHOTOS.beachfront],
+      },
+      {
+        room_type: 'Executive Family Suite',
+        bed_type: '1 King + 2 Single Beds',
+        capacity: 6,
+        price_per_night: 11500,
+        total_rooms: 6,
+        amenities: [
+          'Air conditioning',
+          'Sea view balcony',
+          'Living area',
+          'Free WiFi',
+          'Breakfast included',
+          'Mini bar',
+        ],
+        images: [HOTEL_PHOTOS.resort, HOTEL_PHOTOS.room],
+      },
     ],
   },
   {
@@ -177,11 +555,55 @@ const HOTELS = [
     email: 'stay@nilgirihillresort.demo.bd',
     rating: 4.7,
     images: [HOTEL_PHOTOS.resort, HOTEL_PHOTOS.room],
-    description: 'Cottages built into the hillside at Nilachal, with verandas facing the cloud line. Mornings are cool enough for tea on the deck; the walk down to town takes twenty minutes.',
+    description:
+      'Cottages built into the hillside at Nilachal, with verandas facing the cloud line. Mornings are cool enough for tea on the deck; the walk down to town takes twenty minutes.',
     rooms: [
-      { room_type: 'Hill View Cottage', bed_type: '1 Queen Bed', capacity: 3, price_per_night: 5500, total_rooms: 8, amenities: ['Air conditioning', 'Hill view veranda', 'Free WiFi', 'Breakfast included', 'Room heater'], images: [HOTEL_PHOTOS.room, HOTEL_PHOTOS.resort] },
-      { room_type: 'Bamboo Family Cottage', bed_type: '2 Double Beds', capacity: 5, price_per_night: 8500, total_rooms: 5, amenities: ['Air conditioning', 'Balcony', 'Free WiFi', 'Breakfast included', 'Room service'], images: [HOTEL_PHOTOS.room] },
-      { room_type: 'Cloudline Premium Suite', bed_type: '1 King Bed', capacity: 2, price_per_night: 12500, total_rooms: 3, amenities: ['Air conditioning', 'Panoramic hill view', 'Bathtub', 'Free WiFi', 'Breakfast and dinner', 'Mini bar'], images: [HOTEL_PHOTOS.resort, HOTEL_PHOTOS.room] },
+      {
+        room_type: 'Hill View Cottage',
+        bed_type: '1 Queen Bed',
+        capacity: 3,
+        price_per_night: 5500,
+        total_rooms: 8,
+        amenities: [
+          'Air conditioning',
+          'Hill view veranda',
+          'Free WiFi',
+          'Breakfast included',
+          'Room heater',
+        ],
+        images: [HOTEL_PHOTOS.room, HOTEL_PHOTOS.resort],
+      },
+      {
+        room_type: 'Bamboo Family Cottage',
+        bed_type: '2 Double Beds',
+        capacity: 5,
+        price_per_night: 8500,
+        total_rooms: 5,
+        amenities: [
+          'Air conditioning',
+          'Balcony',
+          'Free WiFi',
+          'Breakfast included',
+          'Room service',
+        ],
+        images: [HOTEL_PHOTOS.room],
+      },
+      {
+        room_type: 'Cloudline Premium Suite',
+        bed_type: '1 King Bed',
+        capacity: 2,
+        price_per_night: 12500,
+        total_rooms: 3,
+        amenities: [
+          'Air conditioning',
+          'Panoramic hill view',
+          'Bathtub',
+          'Free WiFi',
+          'Breakfast and dinner',
+          'Mini bar',
+        ],
+        images: [HOTEL_PHOTOS.resort, HOTEL_PHOTOS.room],
+      },
     ],
   },
   {
@@ -193,10 +615,40 @@ const HOTELS = [
     email: 'bookings@tealeafretreat.demo.bd',
     rating: 4.5,
     images: [HOTEL_PHOTOS.tea, HOTEL_PHOTOS.room],
-    description: 'A converted estate bungalow surrounded by tea on three sides. Guests get a guided walk through the picking rows and a tasting of the estate\'s own first flush.',
+    description:
+      "A converted estate bungalow surrounded by tea on three sides. Guests get a guided walk through the picking rows and a tasting of the estate's own first flush.",
     rooms: [
-      { room_type: 'Garden View Double', bed_type: '1 Double Bed', capacity: 2, price_per_night: 4200, total_rooms: 9, amenities: ['Free WiFi', 'Breakfast included', 'Tea estate walk', 'Room service', 'Hot water'], images: [HOTEL_PHOTOS.room, HOTEL_PHOTOS.tea] },
-      { room_type: 'Planter\'s Suite', bed_type: '1 King Bed', capacity: 3, price_per_night: 7800, total_rooms: 4, amenities: ['Air conditioning', 'Garden view', 'Free WiFi', 'Breakfast included', 'Tea tasting', 'Mini bar'], images: [HOTEL_PHOTOS.tea, HOTEL_PHOTOS.room] },
+      {
+        room_type: 'Garden View Double',
+        bed_type: '1 Double Bed',
+        capacity: 2,
+        price_per_night: 4200,
+        total_rooms: 9,
+        amenities: [
+          'Free WiFi',
+          'Breakfast included',
+          'Tea estate walk',
+          'Room service',
+          'Hot water',
+        ],
+        images: [HOTEL_PHOTOS.room, HOTEL_PHOTOS.tea],
+      },
+      {
+        room_type: "Planter's Suite",
+        bed_type: '1 King Bed',
+        capacity: 3,
+        price_per_night: 7800,
+        total_rooms: 4,
+        amenities: [
+          'Air conditioning',
+          'Garden view',
+          'Free WiFi',
+          'Breakfast included',
+          'Tea tasting',
+          'Mini bar',
+        ],
+        images: [HOTEL_PHOTOS.tea, HOTEL_PHOTOS.room],
+      },
     ],
   },
   {
@@ -208,10 +660,34 @@ const HOTELS = [
     email: 'front.desk@burigangaheritage.demo.bd',
     rating: 4.4,
     images: [HOTEL_PHOTOS.heritage, HOTEL_PHOTOS.lobby],
-    description: 'A restored colonial townhouse in Old Dhaka with a courtyard restaurant. Lalbagh Fort and Ahsan Manzil are both within a fifteen-minute rickshaw ride.',
+    description:
+      'A restored colonial townhouse in Old Dhaka with a courtyard restaurant. Lalbagh Fort and Ahsan Manzil are both within a fifteen-minute rickshaw ride.',
     rooms: [
-      { room_type: 'Heritage Standard', bed_type: '1 Double Bed', capacity: 2, price_per_night: 4800, total_rooms: 12, amenities: ['Air conditioning', 'Free WiFi', 'Breakfast included', 'Hot water', 'Cable TV'], images: [HOTEL_PHOTOS.room] },
-      { room_type: 'Courtyard Heritage Suite', bed_type: '1 King Bed', capacity: 3, price_per_night: 9200, total_rooms: 5, amenities: ['Air conditioning', 'Courtyard view', 'Free WiFi', 'Breakfast included', 'Airport pickup', 'Mini bar'], images: [HOTEL_PHOTOS.lobby, HOTEL_PHOTOS.room] },
+      {
+        room_type: 'Heritage Standard',
+        bed_type: '1 Double Bed',
+        capacity: 2,
+        price_per_night: 4800,
+        total_rooms: 12,
+        amenities: ['Air conditioning', 'Free WiFi', 'Breakfast included', 'Hot water', 'Cable TV'],
+        images: [HOTEL_PHOTOS.room],
+      },
+      {
+        room_type: 'Courtyard Heritage Suite',
+        bed_type: '1 King Bed',
+        capacity: 3,
+        price_per_night: 9200,
+        total_rooms: 5,
+        amenities: [
+          'Air conditioning',
+          'Courtyard view',
+          'Free WiFi',
+          'Breakfast included',
+          'Airport pickup',
+          'Mini bar',
+        ],
+        images: [HOTEL_PHOTOS.lobby, HOTEL_PHOTOS.room],
+      },
     ],
   },
   {
@@ -223,10 +699,39 @@ const HOTELS = [
     email: 'info@sundarbanslodge.demo.bd',
     rating: 4.5,
     images: [HOTEL_PHOTOS.lodge, HOTEL_PHOTOS.room],
-    description: 'The staging point for forest cruises: a riverside lodge at Mongla with moored boats, a dining hall serving river fish, and guided day trips into the mangrove creeks.',
+    description:
+      'The staging point for forest cruises: a riverside lodge at Mongla with moored boats, a dining hall serving river fish, and guided day trips into the mangrove creeks.',
     rooms: [
-      { room_type: 'Riverside Double', bed_type: '1 Double Bed', capacity: 2, price_per_night: 3800, total_rooms: 10, amenities: ['Air conditioning', 'River view', 'Free WiFi', 'Breakfast included', 'Hot water'], images: [HOTEL_PHOTOS.room, HOTEL_PHOTOS.lodge] },
-      { room_type: 'Forest Cruise Cabin Package', bed_type: '2 Single Beds', capacity: 2, price_per_night: 8500, total_rooms: 6, amenities: ['Air conditioning', 'Guided boat cruise', 'All meals included', 'Forest permit assistance', 'Life jackets'], images: [HOTEL_PHOTOS.room] },
+      {
+        room_type: 'Riverside Double',
+        bed_type: '1 Double Bed',
+        capacity: 2,
+        price_per_night: 3800,
+        total_rooms: 10,
+        amenities: [
+          'Air conditioning',
+          'River view',
+          'Free WiFi',
+          'Breakfast included',
+          'Hot water',
+        ],
+        images: [HOTEL_PHOTOS.room, HOTEL_PHOTOS.lodge],
+      },
+      {
+        room_type: 'Forest Cruise Cabin Package',
+        bed_type: '2 Single Beds',
+        capacity: 2,
+        price_per_night: 8500,
+        total_rooms: 6,
+        amenities: [
+          'Air conditioning',
+          'Guided boat cruise',
+          'All meals included',
+          'Forest permit assistance',
+          'Life jackets',
+        ],
+        images: [HOTEL_PHOTOS.room],
+      },
     ],
   },
 ];
@@ -239,7 +744,7 @@ const PHOTOGRAPHER = {
   name: 'Arif Chowdhury',
   email: 'arif.chowdhury@demo.gtour.bd',
   phone: '+8801711234590',
-  destination: 'Sundarbans Mangrove Forest',
+  destination: 'Dhaka City Break',
   rating: 4.8,
   bio: 'Documentary and travel photographer based in Dhaka, working across the coast and the hill tracts since 2016. Specialises in dawn and dusk shoots and in small-group travel documentation.',
   profile_image: IMAGE('bd-dhaka-city'),
@@ -247,26 +752,38 @@ const PHOTOGRAPHER = {
 
 const PHOTOGRAPHY_SERVICES = [
   {
-    name: 'Cox\'s Bazar Sunrise Portrait Session',
-    description: 'A two-hour golden-hour session on Kolatoli beach, including 40 edited photographs delivered within five days.',
+    name: "Cox's Bazar Sunrise Portrait Session",
+    destination: `Cox's Bazar Beach`,
+    description:
+      'A two-hour golden-hour session on Kolatoli beach, including 40 edited photographs delivered within five days.',
     price_per_session: 12000,
     duration_hours: 2,
+    photo_count: 40,
+    delivery_days: 5,
     images: [IMAGE('bd-coxs-bazar')],
     portfolio: [IMAGE('bd-coxs-bazar'), IMAGE('bd-saint-martin')],
   },
   {
     name: 'Sundarbans Boat Photography Expedition',
-    description: 'A full-day guided photography cruise through the mangrove creeks with a forest permit and lunch aboard.',
+    destination: 'Sundarbans Mangrove Forest',
+    description:
+      'A full-day guided photography cruise through the mangrove creeks with a forest permit and lunch aboard.',
     price_per_session: 24000,
     duration_hours: 9,
+    photo_count: 120,
+    delivery_days: 7,
     images: [IMAGE('bd-sundarbans')],
     portfolio: [IMAGE('bd-sundarbans'), IMAGE('bd-tanguar-haor')],
   },
   {
     name: 'Bandarban Hill Trail Documentary Shoot',
-    description: 'Three days of travel documentary coverage across Bandarban, with a short edited film and a photo set.',
+    destination: 'Bandarban Hill Tracts',
+    description:
+      'Three days of travel documentary coverage across Bandarban, with a short edited film and a photo set.',
     price_per_session: 45000,
     duration_hours: 24,
+    photo_count: 240,
+    delivery_days: 14,
     images: [IMAGE('bd-bandarban')],
     portfolio: [IMAGE('bd-bandarban'), IMAGE('bd-rangamati')],
   },
@@ -276,15 +793,63 @@ const VEHICLE_PROVIDER = {
   name: 'Jasim Uddin Travels',
   email: 'jasim.uddin@demo.gtour.bd',
   phone: '+8801811234595',
+  destination: 'Dhaka City Break',
   rating: 4.6,
-  description: 'Dhaka-based transport operator running air-conditioned coaches, four-wheel drives for the hill districts, and multi-day haor launches with experienced local drivers.',
+  description:
+    'Dhaka-based transport operator running air-conditioned coaches, four-wheel drives for the hill districts, and multi-day haor launches with experienced local drivers.',
 };
 
 const VEHICLES = [
-  { name: 'Toyota Hiace 11-Seater Coach', type: 'Microbus', capacity: 11, price_per_day: 9500, fleet: 3, features: ['Air conditioning', 'Experienced driver', 'Diesel and tolls included', 'Luggage space'], images: [IMAGE('bd-dhaka-city')] },
-  { name: 'Toyota Land Cruiser 4WD', type: 'SUV', capacity: 7, price_per_day: 14000, fleet: 2, features: ['Air conditioning', 'All-terrain tyres', 'Hill road certified driver', 'First aid kit'], images: [IMAGE('bd-bandarban')] },
-  { name: 'Sundarbans Tourist Launch (Shared)', type: 'Tourist Launch', capacity: 40, price_per_day: 32000, fleet: 2, features: ['On-board meals', 'Life jackets', 'Forest permit assistance', 'Guided commentary'], images: [IMAGE('bd-sundarbans')] },
-  { name: '43-Seat AC Coach for City Tours', type: 'Large Coach', capacity: 43, price_per_day: 28000, fleet: 2, features: ['Air conditioning', 'Reclining seats', 'PA system', 'On-board guide'], images: [IMAGE('bd-sonargaon')] },
+  {
+    name: 'Toyota Hiace 11-Seater Coach',
+    destination: 'Dhaka City Break',
+    type: 'Microbus',
+    capacity: 11,
+    price_per_day: 9500,
+    fleet: 3,
+    features: [
+      'Air conditioning',
+      'Experienced driver',
+      'Diesel and tolls included',
+      'Luggage space',
+    ],
+    images: [IMAGE('bd-dhaka-city')],
+  },
+  {
+    name: 'Toyota Land Cruiser 4WD',
+    destination: 'Bandarban Hill Tracts',
+    type: 'SUV',
+    capacity: 7,
+    price_per_day: 14000,
+    fleet: 2,
+    features: [
+      'Air conditioning',
+      'All-terrain tyres',
+      'Hill road certified driver',
+      'First aid kit',
+    ],
+    images: [IMAGE('bd-bandarban')],
+  },
+  {
+    name: 'Sundarbans Tourist Launch (Shared)',
+    destination: 'Sundarbans Mangrove Forest',
+    type: 'Tourist Launch',
+    capacity: 40,
+    price_per_day: 32000,
+    fleet: 2,
+    features: ['On-board meals', 'Life jackets', 'Forest permit assistance', 'Guided commentary'],
+    images: [IMAGE('bd-sundarbans')],
+  },
+  {
+    name: '43-Seat AC Coach for City Tours',
+    destination: 'Sonargaon Folk Art Museum',
+    type: 'Large Coach',
+    capacity: 43,
+    price_per_day: 28000,
+    fleet: 2,
+    features: ['Air conditioning', 'Reclining seats', 'PA system', 'On-board guide'],
+    images: [IMAGE('bd-sonargaon')],
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -297,7 +862,7 @@ const SPECIAL_REQUESTS = [
   'Arriving on the morning flight; a late check-in around midnight.',
   'Could you keep hilsa and plain rice for dinner? We will pay separately.',
   'Requesting a quiet room away from the road, we are travelling with an infant.',
-  'Please arrange airport pickup from Cox\'s Bazar, flight arrives 10:40 am.',
+  "Please arrange airport pickup from Cox's Bazar, flight arrives 10:40 am.",
   'We are a family of five, please confirm the extra mattress before arrival.',
   'Halal breakfast only, and no beef please.',
   undefined,
@@ -306,7 +871,7 @@ const SPECIAL_REQUESTS = [
 ];
 
 const CANCELLATION_REASONS = [
-  'Family emergency, we had to cancel the trip to Cox\'s Bazar.',
+  "Family emergency, we had to cancel the trip to Cox's Bazar.",
   'Train schedule changed and we could not reach Bandarban in time.',
   'Weather warning issued for the coast; postponed to next month.',
 ];
@@ -321,25 +886,196 @@ const BOOKING_PLAN: {
   rooms: number;
   guests: number;
 }[] = [
-  { userIndex: 0, hotelName: "Ocean Pearl Cox's Bazar", roomType: 'AC Deluxe Sea View', status: BookingStatus.PENDING, startOffset: 12, nights: 3, rooms: 1, guests: 2 },
-  { userIndex: 1, hotelName: 'Nilgiri Hill Resort Bandarban', roomType: 'Hill View Cottage', status: BookingStatus.PENDING, startOffset: 21, nights: 2, rooms: 2, guests: 5 },
-  { userIndex: 2, hotelName: 'Tea Leaf Retreat Srimangal', roomType: 'Garden View Double', status: BookingStatus.PENDING, startOffset: 8, nights: 2, rooms: 1, guests: 2 },
-  { userIndex: 3, hotelName: 'Buriganga Heritage Dhaka', roomType: 'Courtyard Heritage Suite', status: BookingStatus.PENDING, startOffset: 30, nights: 4, rooms: 1, guests: 3 },
-  { userIndex: 0, hotelName: 'Nilgiri Hill Resort Bandarban', roomType: 'Cloudline Premium Suite', status: BookingStatus.CONFIRMED, startOffset: 18, nights: 3, rooms: 1, guests: 2 },
-  { userIndex: 1, hotelName: "Ocean Pearl Cox's Bazar", roomType: 'Executive Family Suite', status: BookingStatus.CONFIRMED, startOffset: 25, nights: 5, rooms: 1, guests: 6 },
-  { userIndex: 4, hotelName: 'Sundarbans Riverside Lodge', roomType: 'Forest Cruise Cabin Package', status: BookingStatus.CONFIRMED, startOffset: 14, nights: 3, rooms: 2, guests: 4 },
-  { userIndex: 2, hotelName: 'Buriganga Heritage Dhaka', roomType: 'Heritage Standard', status: BookingStatus.CONFIRMED, startOffset: 6, nights: 2, rooms: 3, guests: 6 },
-  { userIndex: 3, hotelName: 'Tea Leaf Retreat Srimangal', roomType: "Planter's Suite", status: BookingStatus.CONFIRMED, startOffset: 40, nights: 3, rooms: 1, guests: 3 },
-  { userIndex: 0, hotelName: "Ocean Pearl Cox's Bazar", roomType: 'Non-AC Standard Twin', status: BookingStatus.COMPLETED, startOffset: -34, nights: 3, rooms: 1, guests: 3 },
-  { userIndex: 2, hotelName: 'Nilgiri Hill Resort Bandarban', roomType: 'Bamboo Family Cottage', status: BookingStatus.COMPLETED, startOffset: -26, nights: 4, rooms: 1, guests: 5 },
-  { userIndex: 4, hotelName: 'Tea Leaf Retreat Srimangal', roomType: 'Garden View Double', status: BookingStatus.COMPLETED, startOffset: -18, nights: 2, rooms: 2, guests: 4 },
-  { userIndex: 1, hotelName: 'Sundarbans Riverside Lodge', roomType: 'Riverside Double', status: BookingStatus.COMPLETED, startOffset: -12, nights: 2, rooms: 1, guests: 2 },
-  { userIndex: 3, hotelName: 'Buriganga Heritage Dhaka', roomType: 'Heritage Standard', status: BookingStatus.COMPLETED, startOffset: -45, nights: 1, rooms: 2, guests: 4 },
-  { userIndex: 1, hotelName: "Ocean Pearl Cox's Bazar", roomType: 'AC Deluxe Sea View', status: BookingStatus.CANCELLED, startOffset: 16, nights: 4, rooms: 2, guests: 4 },
-  { userIndex: 2, hotelName: 'Nilgiri Hill Resort Bandarban', roomType: 'Hill View Cottage', status: BookingStatus.CANCELLED, startOffset: -6, nights: 3, rooms: 1, guests: 2 },
-  { userIndex: 4, hotelName: 'Buriganga Heritage Dhaka', roomType: 'Courtyard Heritage Suite', status: BookingStatus.CANCELLED, startOffset: 34, nights: 2, rooms: 1, guests: 2 },
-  { userIndex: 0, hotelName: 'Tea Leaf Retreat Srimangal', roomType: "Planter's Suite", status: BookingStatus.NO_SHOW, startOffset: -22, nights: 2, rooms: 1, guests: 2 },
-  { userIndex: 3, hotelName: 'Sundarbans Riverside Lodge', roomType: 'Forest Cruise Cabin Package', status: BookingStatus.NO_SHOW, startOffset: -9, nights: 2, rooms: 1, guests: 3 },
+  {
+    userIndex: 0,
+    hotelName: "Ocean Pearl Cox's Bazar",
+    roomType: 'AC Deluxe Sea View',
+    status: BookingStatus.PENDING,
+    startOffset: 12,
+    nights: 3,
+    rooms: 1,
+    guests: 2,
+  },
+  {
+    userIndex: 1,
+    hotelName: 'Nilgiri Hill Resort Bandarban',
+    roomType: 'Hill View Cottage',
+    status: BookingStatus.PENDING,
+    startOffset: 21,
+    nights: 2,
+    rooms: 2,
+    guests: 5,
+  },
+  {
+    userIndex: 2,
+    hotelName: 'Tea Leaf Retreat Srimangal',
+    roomType: 'Garden View Double',
+    status: BookingStatus.PENDING,
+    startOffset: 8,
+    nights: 2,
+    rooms: 1,
+    guests: 2,
+  },
+  {
+    userIndex: 3,
+    hotelName: 'Buriganga Heritage Dhaka',
+    roomType: 'Courtyard Heritage Suite',
+    status: BookingStatus.PENDING,
+    startOffset: 30,
+    nights: 4,
+    rooms: 1,
+    guests: 3,
+  },
+  {
+    userIndex: 0,
+    hotelName: 'Nilgiri Hill Resort Bandarban',
+    roomType: 'Cloudline Premium Suite',
+    status: BookingStatus.CONFIRMED,
+    startOffset: 18,
+    nights: 3,
+    rooms: 1,
+    guests: 2,
+  },
+  {
+    userIndex: 1,
+    hotelName: "Ocean Pearl Cox's Bazar",
+    roomType: 'Executive Family Suite',
+    status: BookingStatus.CONFIRMED,
+    startOffset: 25,
+    nights: 5,
+    rooms: 1,
+    guests: 6,
+  },
+  {
+    userIndex: 4,
+    hotelName: 'Sundarbans Riverside Lodge',
+    roomType: 'Forest Cruise Cabin Package',
+    status: BookingStatus.CONFIRMED,
+    startOffset: 14,
+    nights: 3,
+    rooms: 2,
+    guests: 4,
+  },
+  {
+    userIndex: 2,
+    hotelName: 'Buriganga Heritage Dhaka',
+    roomType: 'Heritage Standard',
+    status: BookingStatus.CONFIRMED,
+    startOffset: 6,
+    nights: 2,
+    rooms: 3,
+    guests: 6,
+  },
+  {
+    userIndex: 3,
+    hotelName: 'Tea Leaf Retreat Srimangal',
+    roomType: "Planter's Suite",
+    status: BookingStatus.CONFIRMED,
+    startOffset: 40,
+    nights: 3,
+    rooms: 1,
+    guests: 3,
+  },
+  {
+    userIndex: 0,
+    hotelName: "Ocean Pearl Cox's Bazar",
+    roomType: 'Non-AC Standard Twin',
+    status: BookingStatus.COMPLETED,
+    startOffset: -34,
+    nights: 3,
+    rooms: 1,
+    guests: 3,
+  },
+  {
+    userIndex: 2,
+    hotelName: 'Nilgiri Hill Resort Bandarban',
+    roomType: 'Bamboo Family Cottage',
+    status: BookingStatus.COMPLETED,
+    startOffset: -26,
+    nights: 4,
+    rooms: 1,
+    guests: 5,
+  },
+  {
+    userIndex: 4,
+    hotelName: 'Tea Leaf Retreat Srimangal',
+    roomType: 'Garden View Double',
+    status: BookingStatus.COMPLETED,
+    startOffset: -18,
+    nights: 2,
+    rooms: 2,
+    guests: 4,
+  },
+  {
+    userIndex: 1,
+    hotelName: 'Sundarbans Riverside Lodge',
+    roomType: 'Riverside Double',
+    status: BookingStatus.COMPLETED,
+    startOffset: -12,
+    nights: 2,
+    rooms: 1,
+    guests: 2,
+  },
+  {
+    userIndex: 3,
+    hotelName: 'Buriganga Heritage Dhaka',
+    roomType: 'Heritage Standard',
+    status: BookingStatus.COMPLETED,
+    startOffset: -45,
+    nights: 1,
+    rooms: 2,
+    guests: 4,
+  },
+  {
+    userIndex: 1,
+    hotelName: "Ocean Pearl Cox's Bazar",
+    roomType: 'AC Deluxe Sea View',
+    status: BookingStatus.CANCELLED,
+    startOffset: 16,
+    nights: 4,
+    rooms: 2,
+    guests: 4,
+  },
+  {
+    userIndex: 2,
+    hotelName: 'Nilgiri Hill Resort Bandarban',
+    roomType: 'Hill View Cottage',
+    status: BookingStatus.CANCELLED,
+    startOffset: -6,
+    nights: 3,
+    rooms: 1,
+    guests: 2,
+  },
+  {
+    userIndex: 4,
+    hotelName: 'Buriganga Heritage Dhaka',
+    roomType: 'Courtyard Heritage Suite',
+    status: BookingStatus.CANCELLED,
+    startOffset: 34,
+    nights: 2,
+    rooms: 1,
+    guests: 2,
+  },
+  {
+    userIndex: 0,
+    hotelName: 'Tea Leaf Retreat Srimangal',
+    roomType: "Planter's Suite",
+    status: BookingStatus.NO_SHOW,
+    startOffset: -22,
+    nights: 2,
+    rooms: 1,
+    guests: 2,
+  },
+  {
+    userIndex: 3,
+    hotelName: 'Sundarbans Riverside Lodge',
+    roomType: 'Forest Cruise Cabin Package',
+    status: BookingStatus.NO_SHOW,
+    startOffset: -9,
+    nights: 2,
+    rooms: 1,
+    guests: 3,
+  },
 ];
 
 // ---------------------------------------------------------------------------
@@ -364,7 +1100,7 @@ async function upsertCategory(name: string, description: string, icon: string) {
   return Category.findOneAndUpdate(
     { name },
     { $setOnInsert: { name, description, icon } },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, new: true, setDefaultsOnInsert: true },
   );
 }
 
@@ -380,14 +1116,14 @@ async function upsertLocation(seed: (typeof LOCATIONS)[number]) {
         coordinates: { latitude: seed.latitude, longitude: seed.longitude },
       },
     },
-    { upsert: true, new: true, setDefaultsOnInsert: true }
+    { upsert: true, new: true, setDefaultsOnInsert: true },
   );
 }
 
 async function upsertDestination(
   seed: (typeof DESTINATIONS)[number],
   categoryIds: Map<string, mongoose.Types.ObjectId>,
-  locationIds: Map<string, mongoose.Types.ObjectId>
+  locationIds: Map<string, mongoose.Types.ObjectId>,
 ) {
   const existing = await Destination.findOne({ name: seed.name, archived_at: null });
   if (existing) return { destination: existing, created: false };
@@ -410,7 +1146,7 @@ async function upsertDestination(
 async function upsertHotel(
   seed: (typeof HOTELS)[number],
   ownerIds: Map<string, mongoose.Types.ObjectId>,
-  destinationIds: Map<string, mongoose.Types.ObjectId>
+  destinationIds: Map<string, mongoose.Types.ObjectId>,
 ) {
   const ownerId = ownerIds.get(seed.ownerEmail);
   const destinationId = destinationIds.get(seed.destination);
@@ -447,7 +1183,10 @@ async function upsertHotel(
   });
 }
 
-async function upsertRoom(hotelId: mongoose.Types.ObjectId, seed: (typeof HOTELS)[number]['rooms'][number]) {
+async function upsertRoom(
+  hotelId: mongoose.Types.ObjectId,
+  seed: (typeof HOTELS)[number]['rooms'][number],
+) {
   const existing = await Room.findOne({ hotel_id: hotelId, room_type: seed.room_type });
   if (existing) {
     existing.set({
@@ -475,7 +1214,10 @@ async function upsertRoom(hotelId: mongoose.Types.ObjectId, seed: (typeof HOTELS
 }
 
 /** Mirrors `statusFor` in the availability service so the calendar looks real. */
-function statusFor(availableRooms: number, totalRooms: number): 'available' | 'partial' | 'unavailable' {
+function statusFor(
+  availableRooms: number,
+  totalRooms: number,
+): 'available' | 'partial' | 'unavailable' {
   if (availableRooms <= 0) return 'unavailable';
   if (availableRooms < totalRooms) return 'partial';
   return 'available';
@@ -485,7 +1227,7 @@ async function seedAvailability(
   roomId: mongoose.Types.ObjectId,
   totalRooms: number,
   basePrice: number,
-  days: number
+  days: number,
 ) {
   const today = startOfUtcDay(new Date());
   const operations: Parameters<typeof RoomAvailability.bulkWrite>[0] = [];
@@ -508,7 +1250,9 @@ async function seedAvailability(
     }
 
     const weekend = date.getUTCDay() === 5 || date.getUTCDay() === 6;
-    const festive = (date.getUTCMonth() === 11 && date.getUTCDate() > 20) || (date.getUTCMonth() === 3 && date.getUTCDate() < 15);
+    const festive =
+      (date.getUTCMonth() === 11 && date.getUTCDate() > 20) ||
+      (date.getUTCMonth() === 3 && date.getUTCDate() < 15);
     if (weekend || festive) {
       overridePrice = roundTo(basePrice * (festive ? 1.25 : 1.1), 50);
     } else if (roll > 0.9) {
@@ -547,7 +1291,7 @@ function priceStay(
   end: Date,
   rooms: number,
   basePrice: number,
-  overrides: Map<string, number>
+  overrides: Map<string, number>,
 ) {
   const nightly = eachNight(start, end).map((night) => {
     const key = night.toISOString().slice(0, 10);
@@ -572,7 +1316,10 @@ function priceStay(
  */
 const CATEGORY_META: Record<string, { description: string; icon: string }> = {
   'Beach & Island': { description: 'Coastlines, islands and reef shallows.', icon: 'beach' },
-  'Cultural & Heritage': { description: 'Monuments, palaces and archaeological sites.', icon: 'heritage' },
+  'Cultural & Heritage': {
+    description: 'Monuments, palaces and archaeological sites.',
+    icon: 'heritage',
+  },
   'Mountain & Nature': { description: 'Hills, forests and scenic viewpoints.', icon: 'mountain' },
   Adventure: { description: 'Active trips: trekking, boating and exploring.', icon: 'adventure' },
   'City Break': { description: 'Urban stays, food and nightlife.', icon: 'city' },
@@ -623,18 +1370,22 @@ async function purgeNonBangladesh() {
         const bookedHotels = await Booking.countDocuments({ hotel_id: { $in: foreignHotelIds } });
         if (bookedHotels > 0) {
           throw new Error(
-            `Refusing to purge ${foreignHotelIds.length} non-Bangladesh hotel(s): ${bookedHotels} booking(s) still reference them.`
+            `Refusing to purge ${foreignHotelIds.length} non-Bangladesh hotel(s): ${bookedHotels} booking(s) still reference them.`,
           );
         }
 
-        const foreignRooms = await Room.find({ hotel_id: { $in: foreignHotelIds } }).select('_id').lean();
+        const foreignRooms = await Room.find({ hotel_id: { $in: foreignHotelIds } })
+          .select('_id')
+          .lean();
         const foreignRoomIds = foreignRooms.map((room) => room._id);
 
         if (foreignRoomIds.length > 0) {
-          const bookedRooms = await Booking.countDocuments({ hotel_room_id: { $in: foreignRoomIds } });
+          const bookedRooms = await Booking.countDocuments({
+            hotel_room_id: { $in: foreignRoomIds },
+          });
           if (bookedRooms > 0) {
             throw new Error(
-              `Refusing to purge ${foreignRoomIds.length} room(s) in non-Bangladesh hotels: ${bookedRooms} booking(s) still reference them.`
+              `Refusing to purge ${foreignRoomIds.length} room(s) in non-Bangladesh hotels: ${bookedRooms} booking(s) still reference them.`,
             );
           }
           purged.availability = (
@@ -646,12 +1397,32 @@ async function purgeNonBangladesh() {
         purged.hotels = (await Hotel.deleteMany({ _id: { $in: foreignHotelIds } })).deletedCount;
       }
 
-      const hotelsOnDestination = await Hotel.countDocuments({
-        destination_id: { $in: foreignDestinationIds },
-      });
-      if (hotelsOnDestination > 0) {
+      // Every destination-scoped catalogue collection has to release a
+      // destination before it can be purged, not just hotels.
+      const destinationUseCounts = {
+        hotels: await Hotel.countDocuments({ destination_id: { $in: foreignDestinationIds } }),
+        photographers: await Photographer.countDocuments({
+          destination_id: { $in: foreignDestinationIds },
+        }),
+        photographyServices: await PhotographyService.countDocuments({
+          destination_id: { $in: foreignDestinationIds },
+        }),
+        vehicleProviders: await VehicleProvider.countDocuments({
+          destination_id: { $in: foreignDestinationIds },
+        }),
+        vehicles: await Vehicle.countDocuments({ destination_id: { $in: foreignDestinationIds } }),
+      };
+      const destinationUseTotal = Object.values(destinationUseCounts).reduce(
+        (sum, count) => sum + count,
+        0,
+      );
+      if (destinationUseTotal > 0) {
+        const breakdown = Object.entries(destinationUseCounts)
+          .filter(([, count]) => count > 0)
+          .map(([label, count]) => `${count} ${label}`)
+          .join(', ');
         throw new Error(
-          `Refusing to purge ${foreignDestinationIds.length} non-Bangladesh destination(s): ${hotelsOnDestination} hotel(s) still reference them.`
+          `Refusing to purge ${foreignDestinationIds.length} non-Bangladesh destination(s): ${breakdown} still reference them.`,
         );
       }
       purged.destinations = (
@@ -664,10 +1435,12 @@ async function purgeNonBangladesh() {
     });
     if (destinationsOnLocation > 0) {
       throw new Error(
-        `Refusing to purge ${foreignLocationIds.length} non-Bangladesh location(s): ${destinationsOnLocation} destination(s) still reference them.`
+        `Refusing to purge ${foreignLocationIds.length} non-Bangladesh location(s): ${destinationsOnLocation} destination(s) still reference them.`,
       );
     }
-    purged.locations = (await Location.deleteMany({ _id: { $in: foreignLocationIds } })).deletedCount;
+    purged.locations = (
+      await Location.deleteMany({ _id: { $in: foreignLocationIds } })
+    ).deletedCount;
   }
 
   // Categories are only meaningful against the names this seed owns. A stale
@@ -682,10 +1455,12 @@ async function purgeNonBangladesh() {
     });
     if (usedByDestinations > 0) {
       console.warn(
-        `  Purged .................. skipped ${staleCategories.length} non-canonical category(ies): ${usedByDestinations} destination(s) still reference them`
+        `  Purged .................. skipped ${staleCategories.length} non-canonical category(ies): ${usedByDestinations} destination(s) still reference them`,
       );
     } else {
-      purged.categories = (await Category.deleteMany({ _id: { $in: staleCategoryIds } })).deletedCount;
+      purged.categories = (
+        await Category.deleteMany({ _id: { $in: staleCategoryIds } })
+      ).deletedCount;
     }
   }
 
@@ -777,6 +1552,29 @@ async function main() {
     destinationIds.set(seed.name, destination._id as mongoose.Types.ObjectId);
   }
 
+  /**
+   * Resolves a seeded destination name to its id. Throws instead of returning
+   * `undefined`, which would write a missing value into a required field.
+   */
+  const destinationIdFor = (name: string): mongoose.Types.ObjectId => {
+    const id = destinationIds.get(name);
+    if (!id) throw new Error(`Seed destination "${name}" is referenced before it exists.`);
+    return id;
+  };
+
+  /**
+   * True when a stored destination reference no longer points at a destination
+   * document. A previous run can purge and recreate destinations, which leaves
+   * existing rows holding a dangling ObjectId; testing only for `null` would
+   * keep that dead reference forever.
+   */
+  const destinationMissing = async (
+    value: mongoose.Types.ObjectId | null | undefined,
+  ): Promise<boolean> => {
+    if (!value) return true;
+    return (await Destination.exists({ _id: value })) === null;
+  };
+
   // 4. Hotels and rooms.
   const hotelIds = new Map<string, mongoose.Types.ObjectId>();
   const roomIds = new Map<string, mongoose.Types.ObjectId>();
@@ -790,7 +1588,10 @@ async function main() {
     hotelIds.set(seed.name, hotel._id as mongoose.Types.ObjectId);
 
     for (const roomSeed of seed.rooms) {
-      const existed = await Room.countDocuments({ hotel_id: hotel._id, room_type: roomSeed.room_type });
+      const existed = await Room.countDocuments({
+        hotel_id: hotel._id,
+        room_type: roomSeed.room_type,
+      });
       const room = await upsertRoom(hotel._id as mongoose.Types.ObjectId, roomSeed);
       if (existed === 0) counts.rooms++;
       roomIds.set(`${seed.name}|${roomSeed.room_type}`, room._id as mongoose.Types.ObjectId);
@@ -809,7 +1610,7 @@ async function main() {
         roomId,
         roomSeed.total_rooms,
         roomSeed.price_per_night,
-        90
+        90,
       );
 
       const rows = await RoomAvailability.find({ room_id: roomId }).select('date price_override');
@@ -818,8 +1619,11 @@ async function main() {
         new Map(
           rows
             .filter((row) => typeof row.price_override === 'number')
-            .map((row) => [startOfUtcDay(row.date).toISOString().slice(0, 10), row.price_override as number])
-        )
+            .map((row) => [
+              startOfUtcDay(row.date).toISOString().slice(0, 10),
+              row.price_override as number,
+            ]),
+        ),
       );
     }
   }
@@ -836,14 +1640,24 @@ async function main() {
       phone: PHOTOGRAPHER.phone,
       profile_image: PHOTOGRAPHER.profile_image,
       rating: PHOTOGRAPHER.rating,
-      destination_id: destinationIds.get(PHOTOGRAPHER.destination),
+      destination_id: destinationIdFor(PHOTOGRAPHER.destination),
     }));
   if (!existingPhotographer) counts.photographers++;
-  if (existingPhotographer && !existingPhotographer.user_id) {
-    await Photographer.updateOne(
-      { _id: existingPhotographer._id },
-      { $set: { user_id: userIds.get(PHOTOGRAPHER.email) } }
-    );
+  // The seed owns the demo provider's base destination, so it is re-applied on
+  // every run. Rows written before destination tagging (or pointing at a
+  // destination a previous purge removed) are repaired in place.
+  if (existingPhotographer) {
+    const backfill: Record<string, unknown> = {};
+    if (!existingPhotographer.user_id) backfill.user_id = userIds.get(PHOTOGRAPHER.email);
+    if (
+      (await destinationMissing(existingPhotographer.destination_id)) ||
+      !existingPhotographer.destination_id?.equals(destinationIdFor(PHOTOGRAPHER.destination))
+    ) {
+      backfill.destination_id = destinationIdFor(PHOTOGRAPHER.destination);
+    }
+    if (Object.keys(backfill).length > 0) {
+      await Photographer.updateOne({ _id: existingPhotographer._id }, { $set: backfill });
+    }
   }
 
   for (const serviceSeed of PHOTOGRAPHY_SERVICES) {
@@ -851,14 +1665,23 @@ async function main() {
       photographer_id: photographer._id,
       name: serviceSeed.name,
     });
+    if (existing && (await destinationMissing(existing.destination_id))) {
+      existing.destination_id = destinationIdFor(serviceSeed.destination);
+      await existing.save();
+    }
     const service =
       existing ??
       (await PhotographyService.create({
         photographer_id: photographer._id,
+        // Each package is sold in its own destination so a package can appear
+        // on a destination page the photographer does not live in.
+        destination_id: destinationIdFor(serviceSeed.destination),
         name: serviceSeed.name,
         description: serviceSeed.description,
         price_per_session: serviceSeed.price_per_session,
         duration_hours: serviceSeed.duration_hours,
+        photo_count: serviceSeed.photo_count,
+        delivery_days: serviceSeed.delivery_days,
         images: serviceSeed.images,
       }));
     if (!existing) counts.photographyServices++;
@@ -888,28 +1711,42 @@ async function main() {
       phone: VEHICLE_PROVIDER.phone,
       description: VEHICLE_PROVIDER.description,
       rating: VEHICLE_PROVIDER.rating,
+      destination_id: destinationIdFor(VEHICLE_PROVIDER.destination),
     }));
   if (!existingProvider) counts.vehicleProviders++;
-  if (existingProvider && !existingProvider.user_id) {
-    await VehicleProvider.updateOne(
-      { _id: existingProvider._id },
-      { $set: { user_id: userIds.get(VEHICLE_PROVIDER.email) } }
-    );
+  if (existingProvider) {
+    const backfill: Record<string, unknown> = {};
+    if (!existingProvider.user_id) backfill.user_id = userIds.get(VEHICLE_PROVIDER.email);
+    if (
+      (await destinationMissing(existingProvider.destination_id)) ||
+      !existingProvider.destination_id?.equals(destinationIdFor(VEHICLE_PROVIDER.destination))
+    ) {
+      backfill.destination_id = destinationIdFor(VEHICLE_PROVIDER.destination);
+    }
+    if (Object.keys(backfill).length > 0) {
+      await VehicleProvider.updateOne({ _id: existingProvider._id }, { $set: backfill });
+    }
   }
 
   for (const vehicleSeed of VEHICLES) {
     const existing = await Vehicle.findOne({ provider_id: provider._id, name: vehicleSeed.name });
+    if (existing && (await destinationMissing(existing.destination_id))) {
+      existing.destination_id = destinationIdFor(vehicleSeed.destination);
+      await existing.save();
+    }
     const vehicle =
       existing ??
       (await Vehicle.create({
         provider_id: provider._id,
+        destination_id: destinationIdFor(vehicleSeed.destination),
         name: vehicleSeed.name,
         type: vehicleSeed.type,
         capacity: vehicleSeed.capacity,
         price_per_day: vehicleSeed.price_per_day,
         features: vehicleSeed.features,
         images: vehicleSeed.images,
-      }));    if (!existing) counts.vehicles++;
+      }));
+    if (!existing) counts.vehicles++;
 
     const today = startOfUtcDay(new Date());
     const operations: Parameters<typeof VehicleAvailability.bulkWrite>[0] = [];
@@ -945,11 +1782,16 @@ async function main() {
       hotel.rooms.map((room) => [
         `${hotel.name}|${room.room_type}`,
         { hotelName: hotel.name, room },
-      ])
-    )
+      ]),
+    ),
   );
 
-  const seededBookings: { reference: string; status: BookingStatus; total: number; userId: mongoose.Types.ObjectId }[] = [];
+  const seededBookings: {
+    reference: string;
+    status: BookingStatus;
+    total: number;
+    userId: mongoose.Types.ObjectId;
+  }[] = [];
 
   for (const [index, plan] of BOOKING_PLAN.entries()) {
     const reference = bookingReference(index + 1);
@@ -999,7 +1841,9 @@ async function main() {
       },
       status,
       special_requests: SPECIAL_REQUESTS[index % SPECIAL_REQUESTS.length],
-      cancellation_reason: cancelled ? CANCELLATION_REASONS[index % CANCELLATION_REASONS.length] : undefined,
+      cancellation_reason: cancelled
+        ? CANCELLATION_REASONS[index % CANCELLATION_REASONS.length]
+        : undefined,
       cancelled_at: cancelled ? addDays(today, Math.min(0, plan.startOffset - 3)) : undefined,
       user_id: userId,
       hotel_id: hotelId,
@@ -1023,22 +1867,56 @@ async function main() {
 
     const methods = ['bKash', 'Nagad', 'Card', 'Bank Transfer'];
     const settled = paymentStatus !== PaymentStatus.PENDING;
+    const method = settled ? methods[index % methods.length] : 'pending';
+    const transactionReference = settled
+      ? `${method.replace(/\s+/g, '').toUpperCase()}-${(index * 104729)
+          .toString(36)
+          .toUpperCase()
+          .slice(-8)
+          .padStart(8, '0')}`
+      : undefined;
+    const settledAt = settled ? addDays(today, Math.min(0, plan.startOffset - 2)) : undefined;
+    const amountMinor = toMinor(priced.total, currencyCode());
 
     await Payment.create({
       booking_id: booking._id,
       amount: priced.total,
+      amount_minor: amountMinor,
       currency: currencyCode(),
-      payment_method: settled ? methods[index % methods.length] : 'pending',
-      transaction_reference: settled
-        ? `${methods[index % methods.length].replace(/\s+/g, '').toUpperCase()}-${(index * 104729)
-            .toString(36)
-            .toUpperCase()
-            .slice(-8)
-            .padStart(8, '0')}`
-        : undefined,
+      payment_method: method,
+      transaction_reference: transactionReference,
       payment_status: paymentStatus,
-      payment_date: settled ? addDays(today, Math.min(0, plan.startOffset - 2)) : undefined,
+      payment_date: settledAt,
       refund_status: paymentStatus === PaymentStatus.REFUNDED ? PaymentStatus.REFUNDED : undefined,
+      refunded_minor: paymentStatus === PaymentStatus.REFUNDED ? amountMinor : 0,
+      gateway: GatewayProvider.MANUAL,
+      transactions: settled
+        ? [
+            {
+              tran_id: transactionReference,
+              provider: GatewayProvider.MANUAL,
+              amount_minor: amountMinor,
+              currency: currencyCode(),
+              status: paymentStatus,
+              initiated_at: settledAt ?? today,
+              completed_at: settledAt,
+            },
+          ]
+        : [],
+      refunds:
+        paymentStatus === PaymentStatus.REFUNDED
+          ? [
+              {
+                refund_reference: `${transactionReference}-R1`,
+                amount_minor: amountMinor,
+                currency: currencyCode(),
+                reason: 'Booking cancelled by the guest',
+                status: RefundStatus.SUCCEEDED,
+                requested_at: settledAt ?? today,
+                settled_at: settledAt ?? today,
+              },
+            ]
+          : [],
     });
 
     counts.payments++;
@@ -1076,7 +1954,7 @@ async function main() {
         status: { $ne: 'unavailable' },
         available_rooms: { $gte: plan.rooms },
       },
-      { $inc: { available_rooms: -plan.rooms } }
+      { $inc: { available_rooms: -plan.rooms } },
     );
     heldNights += result.modifiedCount;
     skippedHoldNights += held.length - result.modifiedCount;
@@ -1086,7 +1964,10 @@ async function main() {
   // `statusFor` rule the availability service applies when it reads a night.
   for (const [key, roomId] of roomIds) {
     const roomSeed = HOTELS.flatMap((hotel) =>
-      hotel.rooms.map((room) => ({ key: `${hotel.name}|${room.room_type}`, total: room.total_rooms }))
+      hotel.rooms.map((room) => ({
+        key: `${hotel.name}|${room.room_type}`,
+        total: room.total_rooms,
+      })),
     ).find((entry) => entry.key === key);
     if (!roomSeed) continue;
 
@@ -1104,7 +1985,9 @@ async function main() {
 
   // 10. Admin-owned extras: a couple of photography and vehicle bookings so the
   // booking queue is not exclusively hotel traffic.
-  const photographyServices = await PhotographyService.find({ photographer_id: photographer._id }).sort({ name: 1 });
+  const photographyServices = await PhotographyService.find({
+    photographer_id: photographer._id,
+  }).sort({ name: 1 });
   const vehicles = await Vehicle.find({ provider_id: provider._id }).sort({ name: 1 });
 
   const EXTRA_BOOKINGS: {
@@ -1117,10 +2000,42 @@ async function main() {
     guests: number;
     status: BookingStatus;
   }[] = [
-    { userIndex: 1, type: 'photography' as const, service: photographyServices[0], startOffset: 9, nights: 1, guests: 2, status: BookingStatus.PENDING },
-    { userIndex: 3, type: 'photography' as const, service: photographyServices[1], startOffset: -14, nights: 1, guests: 4, status: BookingStatus.COMPLETED },
-    { userIndex: 0, type: 'vehicle' as const, vehicle: vehicles[0], startOffset: 11, nights: 3, guests: 8, status: BookingStatus.CONFIRMED },
-    { userIndex: 4, type: 'vehicle' as const, vehicle: vehicles[1], startOffset: -20, nights: 2, guests: 4, status: BookingStatus.COMPLETED },
+    {
+      userIndex: 1,
+      type: 'photography' as const,
+      service: photographyServices[0],
+      startOffset: 9,
+      nights: 1,
+      guests: 2,
+      status: BookingStatus.PENDING,
+    },
+    {
+      userIndex: 3,
+      type: 'photography' as const,
+      service: photographyServices[1],
+      startOffset: -14,
+      nights: 1,
+      guests: 4,
+      status: BookingStatus.COMPLETED,
+    },
+    {
+      userIndex: 0,
+      type: 'vehicle' as const,
+      vehicle: vehicles[0],
+      startOffset: 11,
+      nights: 3,
+      guests: 8,
+      status: BookingStatus.CONFIRMED,
+    },
+    {
+      userIndex: 4,
+      type: 'vehicle' as const,
+      vehicle: vehicles[1],
+      startOffset: -20,
+      nights: 2,
+      guests: 4,
+      status: BookingStatus.COMPLETED,
+    },
   ];
 
   for (const [index, extra] of EXTRA_BOOKINGS.entries()) {
@@ -1160,7 +2075,8 @@ async function main() {
         captured_at: start,
       },
       status: extra.status,
-      special_requests: index === 0 ? 'Please confirm the shoot location two days before the session.' : undefined,
+      special_requests:
+        index === 0 ? 'Please confirm the shoot location two days before the session.' : undefined,
       user_id: userIds.get(USERS[extra.userIndex].email)!,
       photography_service_id: extra.service?._id,
       vehicle_id: extra.vehicle?._id,
@@ -1171,28 +2087,46 @@ async function main() {
     await Payment.create({
       booking_id: booking._id,
       amount: total,
+      amount_minor: toMinor(total, currencyCode()),
       currency: currencyCode(),
       payment_method: extra.status === BookingStatus.PENDING ? 'pending' : 'bKash',
-      payment_status: extra.status === BookingStatus.PENDING ? PaymentStatus.PENDING : PaymentStatus.COMPLETED,
-      transaction_reference: extra.status === BookingStatus.PENDING ? undefined : `BKASH-${reference.replace(/-/g, '').slice(0, 10)}`,
+      payment_status:
+        extra.status === BookingStatus.PENDING ? PaymentStatus.PENDING : PaymentStatus.COMPLETED,
+      transaction_reference:
+        extra.status === BookingStatus.PENDING
+          ? undefined
+          : `BKASH-${reference.replace(/-/g, '').slice(0, 10)}`,
       payment_date: extra.status === BookingStatus.PENDING ? undefined : start,
+      gateway: GatewayProvider.MANUAL,
     });
 
     counts.payments++;
   }
 
   console.log('\nBangladesh demo seed complete.');
-  console.log(`  Users .................. ${counts.users} created (${USERS.length} total demo accounts)`);
+  console.log(
+    `  Users .................. ${counts.users} created (${USERS.length} total demo accounts)`,
+  );
   console.log(`  Locations .............. ${counts.locations} created (${LOCATIONS.length} total)`);
-  console.log(`  Categories ............. ${counts.categories} created (${Object.keys(CATEGORY_META).length} total)`);
-  console.log(`  Destinations ........... ${counts.destinations} created (${DESTINATIONS.length} total)`);
+  console.log(
+    `  Categories ............. ${counts.categories} created (${Object.keys(CATEGORY_META).length} total)`,
+  );
+  console.log(
+    `  Destinations ........... ${counts.destinations} created (${DESTINATIONS.length} total)`,
+  );
   console.log(`  Hotels ................. ${counts.hotels} created (${HOTELS.length} total)`);
   console.log(`  Rooms .................. ${counts.rooms} created`);
-  console.log(`  Room availability ...... ${counts.availability} nights upserted (${heldNights} night-slots held by active bookings${skippedHoldNights ? `, ${skippedHoldNights} already fully booked` : ''})`);
+  console.log(
+    `  Room availability ...... ${counts.availability} nights upserted (${heldNights} night-slots held by active bookings${skippedHoldNights ? `, ${skippedHoldNights} already fully booked` : ''})`,
+  );
   console.log(`  Bookings ............... ${counts.bookings} created`);
   console.log(`  Payments ............... ${counts.payments} created`);
-  console.log(`  Photographers .......... ${counts.photographers} created, ${counts.photographyServices} services`);
-  console.log(`  Vehicle providers ...... ${counts.vehicleProviders} created, ${counts.vehicles} vehicles`);
+  console.log(
+    `  Photographers .......... ${counts.photographers} created, ${counts.photographyServices} services`,
+  );
+  console.log(
+    `  Vehicle providers ...... ${counts.vehicleProviders} created, ${counts.vehicles} vehicles`,
+  );
   console.log(`  Vehicle availability ... ${counts.vehicleAvailability} nights upserted`);
   console.log(`  Currency ............... ${currencyCode()}`);
 
@@ -1208,6 +2142,8 @@ main().catch(async (err) => {
   console.error('Seed failed:', err);
   try {
     await mongoose.disconnect();
-  } catch {}
+  } catch {
+    // Nothing useful to do if the socket is already gone.
+  }
   process.exit(1);
 });

@@ -15,33 +15,33 @@ const ProfileSchema = new Schema<IProfile>(
     user_id: {
       type: Schema.Types.ObjectId,
       ref: 'User',
-      required: true
+      required: true,
     },
     bio: {
       type: String,
-      maxlength: 500
+      maxlength: 500,
     },
     preferred_language: {
-      type: String
+      type: String,
     },
     travel_preferences: [
       {
-        type: String
-      }
+        type: String,
+      },
     ],
     profile_image: {
-      type: String
+      type: String,
     },
     date_of_birth: {
-      type: Date
+      type: Date,
     },
     address: {
-      type: String
-    }
+      type: String,
+    },
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 ProfileSchema.index({ user_id: 1 }, { unique: true });

@@ -54,7 +54,7 @@ export function eachNight(start: Date, end: Date): Date[] {
 export function normaliseStayRange(
   startValue: Date | string,
   endValue: Date | string,
-  maxNights = 60
+  maxNights = 60,
 ): { start: Date; end: Date; nights: number } {
   const start = startOfUtcDay(startValue);
   const end = startOfUtcDay(endValue);

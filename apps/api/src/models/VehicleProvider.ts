@@ -7,8 +7,8 @@ export interface IVehicleProvider extends Document {
   phone?: string;
   description?: string;
   rating?: number;
-  created_at: Date;
-  updated_at: Date;
+  /** Base destination the fleet operates from. */
+  destination_id: mongoose.Types.ObjectId;
 }
 
 const VehicleProviderSchema = new Schema<IVehicleProvider>(
@@ -41,6 +41,11 @@ const VehicleProviderSchema = new Schema<IVehicleProvider>(
       min: 0,
       max: 5,
     },
+    destination_id: {
+      type: Schema.Types.ObjectId,
+      ref: 'Destination',
+      required: true,
+    },
   },
   {
     timestamps: true,
@@ -48,6 +53,7 @@ const VehicleProviderSchema = new Schema<IVehicleProvider>(
 );
 
 VehicleProviderSchema.index({ user_id: 1 });
+VehicleProviderSchema.index({ destination_id: 1 });
 VehicleProviderSchema.index({ rating: -1 });
 
 export default mongoose.model<IVehicleProvider>('VehicleProvider', VehicleProviderSchema);

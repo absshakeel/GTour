@@ -28,7 +28,9 @@ export function getR2Config() {
 
 export function isR2Configured(): boolean {
   const cfg = readConfig();
-  return Boolean(cfg.accountId && cfg.accessKeyId && cfg.secretAccessKey && cfg.bucket && cfg.publicUrl);
+  return Boolean(
+    cfg.accountId && cfg.accessKeyId && cfg.secretAccessKey && cfg.bucket && cfg.publicUrl,
+  );
 }
 
 let client: S3Client | null = null;

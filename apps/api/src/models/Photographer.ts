@@ -8,9 +8,8 @@ export interface IPhotographer extends Document {
   phone?: string;
   profile_image?: string;
   rating?: number;
-  destination_id?: mongoose.Types.ObjectId;
-  created_at: Date;
-  updated_at: Date;
+  /** Base destination the photographer operates from. */
+  destination_id: mongoose.Types.ObjectId;
 }
 
 const PhotographerSchema = new Schema<IPhotographer>(
@@ -49,6 +48,7 @@ const PhotographerSchema = new Schema<IPhotographer>(
     destination_id: {
       type: Schema.Types.ObjectId,
       ref: 'Destination',
+      required: true,
     },
   },
   {

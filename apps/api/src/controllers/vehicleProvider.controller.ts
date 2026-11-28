@@ -200,7 +200,11 @@ export const getMyProviderProfile = async (
       return;
     }
 
-    const vehicles = await Vehicle.find({ provider_id: provider._id }).sort({ price_per_day: 1 });
+    await provider.populate('destination_id', 'name');
+
+    const vehicles = await Vehicle.find({ provider_id: provider._id })
+      .populate('destination_id', 'name')
+      .sort({ price_per_day: 1 });
     const vehicleIds = vehicles.map((vehicle) => vehicle._id);
 
     const [availability, bookings] = await Promise.all([
@@ -212,7 +216,11 @@ export const getMyProviderProfile = async (
         .limit(120),
       Booking.find({ vehicle_id: { $in: vehicleIds } })
         .populate('user_id', 'name email')
-        .populate('vehicle_id', 'name type capacity price_per_day')
+        .populate({
+          path: 'vehicle_id',
+          select: 'name type capacity price_per_day destination_id',
+          populate: { path: 'destination_id', select: 'name' },
+        })
         .sort({ start_date: 1 }),
     ]);
 

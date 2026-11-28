@@ -16,36 +16,36 @@ const LocationSchema = new Schema<ILocation>(
     name: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
     country: {
       type: String,
       required: true,
-      trim: true
+      trim: true,
     },
     region: {
       type: String,
-      trim: true
+      trim: true,
     },
     description: {
-      type: String
+      type: String,
     },
     coordinates: {
       latitude: {
         type: Number,
         min: -90,
-        max: 90
+        max: 90,
       },
       longitude: {
         type: Number,
         min: -180,
-        max: 180
-      }
-    }
+        max: 180,
+      },
+    },
   },
   {
-    timestamps: true
-  }
+    timestamps: true,
+  },
 );
 
 LocationSchema.index({ country: 1, region: 1 });
