@@ -1,7 +1,15 @@
 import { images } from './images';
 
-const PHOTOGRAPHER_FALLBACKS = [images.services.photographer, images.styles.culture, images.styles.city];
-const VEHICLE_FALLBACKS = [images.services.vehicle, images.styles.adventure, images.styles.mountains];
+const PHOTOGRAPHER_FALLBACKS = [
+  images.services.photographer,
+  images.styles.culture,
+  images.styles.city,
+];
+const VEHICLE_FALLBACKS = [
+  images.services.vehicle,
+  images.styles.adventure,
+  images.styles.mountains,
+];
 
 function pick(list: readonly { src: string; alt: string }[], seed: string) {
   let hash = 0;
@@ -19,12 +27,13 @@ function pick(list: readonly { src: string; alt: string }[], seed: string) {
  */
 export function serviceImage(
   kind: 'photographer' | 'vehicle',
-  record: { name: string; images?: string[]; profile_image?: string }
+  record: { name: string; images?: string[]; profile_image?: string },
 ): { src: string; alt: string } {
   const gallery = (record.images ?? []).filter(
-    (image): image is string => typeof image === 'string' && image.trim().length > 0
+    (image): image is string => typeof image === 'string' && image.trim().length > 0,
   );
-  const candidate = record.profile_image && record.profile_image.trim() ? record.profile_image : gallery[0];
+  const candidate =
+    record.profile_image && record.profile_image.trim() ? record.profile_image : gallery[0];
 
   if (candidate) {
     return { src: candidate, alt: `${record.name} — ${kind} photography` };

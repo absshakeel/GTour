@@ -5,6 +5,8 @@ import type {
   HotelDto,
   HotelResponse,
   HotelsResponse,
+  PaymentDto,
+  PaymentPolicyValue,
   ProviderBookingDto,
   ProviderBookingsResponse,
   RoomAvailabilityResponse,
@@ -29,6 +31,7 @@ export interface HotelInput {
   email?: string;
   images: string[];
   destination_id: string;
+  payment_policy?: PaymentPolicyValue;
 }
 
 export interface RoomInput {
@@ -91,7 +94,7 @@ export async function deleteHotel(id: string): Promise<void> {
 
 export async function fetchRooms(hotelId: string): Promise<RoomDto[]> {
   const { data } = await apiClient.get<RoomsResponse>(
-    `/rooms/hotel/${encodeURIComponent(hotelId)}`
+    `/rooms/hotel/${encodeURIComponent(hotelId)}`,
   );
   return data.rooms ?? [];
 }
@@ -113,20 +116,17 @@ export async function deleteRoom(id: string): Promise<void> {
 export async function fetchRoomCalendar(
   roomId: string,
   from: string,
-  to: string
+  to: string,
 ): Promise<RoomAvailabilityResponse> {
   const { data } = await apiClient.get<RoomAvailabilityResponse>(
     `/rooms/${encodeURIComponent(roomId)}/availability`,
-    { params: { from, to } }
+    { params: { from, to } },
   );
   return data;
 }
 
 /** Publishes a whole date range in one request (`POST .../availability/bulk`). */
-export async function publishAvailability(
-  roomId: string,
-  input: AvailabilityInput
-): Promise<void> {
+export async function publishAvailability(roomId: string, input: AvailabilityInput): Promise<void> {
   await apiClient.post(`/rooms/${encodeURIComponent(roomId)}/availability/bulk`, input);
 }
 
@@ -138,6 +138,17 @@ export async function fetchProviderBookings(status?: string): Promise<ProviderBo
 }
 
 /**
+ * Full payment row for one booking. The queue only carries a trimmed payment
+ * summary, and the refund dialog needs the gateway fields the ledger returns.
+ */
+export async function fetchBookingPayment(bookingId: string): Promise<PaymentDto> {
+  const { data } = await apiClient.get<{ success: boolean; payment: PaymentDto }>(
+    `/payments/booking/${encodeURIComponent(bookingId)}`,
+  );
+  return data.payment;
+}
+
+/**
  * Moves a booking through the server's status machine. The API rejects illegal
  * transitions with `INVALID_STATUS_TRANSITION`, so callers only need to surface
  * the error message.
@@ -145,11 +156,11 @@ export async function fetchProviderBookings(status?: string): Promise<ProviderBo
 export async function updateBookingStatus(
   id: string,
   status: BookingStatusValue,
-  reason?: string
+  reason?: string,
 ): Promise<ProviderBookingDto> {
   const { data } = await apiClient.patch<{ success: boolean; booking: ProviderBookingDto }>(
     `/bookings/${encodeURIComponent(id)}/status`,
-    reason ? { status, reason } : { status }
+    reason ? { status, reason } : { status },
   );
   return data.booking;
 }
