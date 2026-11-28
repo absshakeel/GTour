@@ -13,7 +13,7 @@ export function Card({
     <Tag
       className={cn(
         'rounded-card border border-ink-100/80 bg-white shadow-soft transition-shadow duration-300 ease-premium hover:shadow-lift',
-        className
+        className,
       )}
     >
       {children}
@@ -21,6 +21,12 @@ export function Card({
   );
 }
 
-export function CardBody({ children, className }: { children: React.ReactNode; className?: string }) {
+export function CardBody({
+  children,
+  className,
+}: {
+  children: React.ReactNode;
+  className?: string;
+}) {
   return <div className={cn('space-y-3 p-6', className)}>{children}</div>;
 }

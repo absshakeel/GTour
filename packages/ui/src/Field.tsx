@@ -1,4 +1,9 @@
-import { forwardRef, type InputHTMLAttributes, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react';
+import {
+  forwardRef,
+  type InputHTMLAttributes,
+  type SelectHTMLAttributes,
+  type TextareaHTMLAttributes,
+} from 'react';
 import { cn } from '@gtour/utils';
 
 const FIELD =
@@ -16,7 +21,7 @@ export interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
   { className, invalid, ...props },
-  ref
+  ref,
 ) {
   return (
     <input
@@ -34,7 +39,7 @@ export interface SelectProps extends SelectHTMLAttributes<HTMLSelectElement> {
 
 export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select(
   { className, invalid, children, ...props },
-  ref
+  ref,
 ) {
   return (
     <div className="relative">
@@ -67,7 +72,7 @@ export interface TextareaProps extends TextareaHTMLAttributes<HTMLTextAreaElemen
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaProps>(function Textarea(
   { className, invalid, ...props },
-  ref
+  ref,
 ) {
   return (
     <textarea
@@ -98,7 +103,10 @@ export function Field({
 }) {
   return (
     <div className={cn('space-y-1.5', className)}>
-      <label htmlFor={htmlFor} className="block text-sm font-semibold tracking-[-0.01em] text-ink-800">
+      <label
+        htmlFor={htmlFor}
+        className="block text-sm font-semibold tracking-[-0.01em] text-ink-800"
+      >
         {label}
         {required ? <span className="ml-0.5 text-terracotta-600">*</span> : null}
       </label>
@@ -109,8 +117,14 @@ export function Field({
         </p>
       ) : null}
       {error ? (
-        <p id={`${htmlFor}-error`} role="alert" className="flex items-start gap-1.5 text-xs font-medium text-terracotta-700">
-          <span aria-hidden="true" className="mt-px">•</span>
+        <p
+          id={`${htmlFor}-error`}
+          role="alert"
+          className="flex items-start gap-1.5 text-xs font-medium text-terracotta-700"
+        >
+          <span aria-hidden="true" className="mt-px">
+            •
+          </span>
           <span>{error}</span>
         </p>
       ) : null}

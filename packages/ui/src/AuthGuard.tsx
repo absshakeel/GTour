@@ -2,7 +2,15 @@
 
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { readToken, readUser, SESSION_EVENT } from '@gtour/utils';
+import {
+  consumeHandoffToken,
+  clearSession,
+  readToken,
+  readUser,
+  saveSession,
+  SESSION_EVENT,
+} from '@gtour/utils';
+import { apiClient } from '@gtour/utils';
 import type { AuthUserDto } from '@gtour/utils';
 
 export default function AuthGuard({
@@ -46,7 +54,55 @@ export default function AuthGuard({
       setReady(true);
     };
 
-    check();
+    /**
+     * A token handed over from the public site arrives via the URL fragment
+     * because the two apps are on different origins and cannot share
+     * localStorage. `/auth/profile` is also the authoritative source for the
+     * role, which is what `requireAdmin` checks below.
+     *
+     * The session is stored in one atomic write: `saveToken` fires a
+     * session-change event, and persisting a token without its user would make
+     * the guard below bounce a legitimate admin straight back to the login page.
+     */
+    const adopt = async () => {
+      const handoffToken = consumeHandoffToken();
+      if (!handoffToken) return;
+
+      try {
+        const { data } = await apiClient.get<{
+          data: { user: AuthUserDto & { _id?: string } };
+        }>('/auth/profile', { headers: { Authorization: `Bearer ${handoffToken}` } });
+
+        const me = data.data.user;
+        saveSession(
+          {
+            id: me.id ?? me._id ?? '',
+            email: me.email,
+            name: me.name,
+            role: me.role,
+            account_status: me.account_status ?? 'active',
+          },
+          handoffToken,
+        );
+      } catch {
+        clearSession();
+      }
+    };
+
+    void (async () => {
+      /**
+       * Adoption is memoised on `window` rather than in a module variable
+       * because React StrictMode invokes this effect twice in development. The
+       * second invocation sees the fragment already stripped, so without the
+       * shared promise it would run `check()` with an empty session and bounce a
+       * legitimate admin back to the login page before the first fetch resolves.
+       */
+      const shared = (window as unknown as Record<string, Promise<void>>);
+      shared.__gtourHandoff ??= adopt();
+      await shared.__gtourHandoff;
+      check();
+    })();
+
     window.addEventListener(SESSION_EVENT, check);
     window.addEventListener('storage', check);
     return () => {

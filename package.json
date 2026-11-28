@@ -9,7 +9,7 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "turbo run dev --parallel",
+    "dev": "turbo run dev",
     "dev:web": "pnpm --filter gtour-web dev",
     "dev:admin": "pnpm --filter gtour-admin dev",
     "dev:api": "turbo run dev --filter=gtour-api...",
@@ -22,7 +22,7 @@
     "test": "turbo run test",
     "test:web": "pnpm --filter gtour-web test",
     "test:api": "pnpm --filter gtour-api test",
-    "test:watch": "turbo run test:watch --parallel",
+    "test:watch": "turbo run test:watch",
     "test:coverage": "turbo run test:coverage",
     "test:e2e": "pnpm --filter gtour-web exec playwright test",
     "typecheck": "turbo run typecheck",

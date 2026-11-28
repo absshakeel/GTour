@@ -1,7 +1,6 @@
 import axios, { type AxiosInstance } from 'axios';
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5051/api/v1';
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:5051/api/v1';
 
 /**
  * Shared axios instance for the Express API.
@@ -46,19 +45,31 @@ function describeFieldErrors(details: unknown): string | null {
   const messages = [
     ...(formErrors ?? []),
     ...Object.entries(fieldErrors ?? {}).flatMap(([field, errors]) =>
-      (errors ?? []).map((error) => `${field}: ${error}`)
+      (errors ?? []).map((error) => `${field}: ${error}`),
     ),
   ].filter(Boolean);
 
   return messages.length > 0 ? messages.slice(0, 3).join(', ') : null;
 }
 
+/**
+ * The API's machine-readable error code, when the server sent one.
+ *
+ * Callers branch on this rather than on message text: copy changes, codes do not.
+ */
+export function getApiErrorCode(error: unknown): string | null {
+  if (axios.isAxiosError(error)) {
+    const payload = error.response?.data as { error?: { code?: string } } | undefined;
+    return payload?.error?.code ?? null;
+  }
+  return null;
+}
+
 /** Extract a human-readable message from any thrown value. */
 export function getApiErrorMessage(error: unknown): string {
   if (axios.isAxiosError(error)) {
     const payload = error.response?.data as
-      | { error?: { message?: string; details?: unknown }; message?: string }
-      | undefined;
+      { error?: { message?: string; details?: unknown }; message?: string } | undefined;
 
     const base = payload?.error?.message ?? payload?.message ?? error.message;
     // Validation failures carry field-level details that are far more useful

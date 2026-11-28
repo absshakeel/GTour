@@ -83,7 +83,7 @@ export function ImageUploader({
           form.append('file', file);
           const { data } = await apiClient.post<{ success: boolean; url: string; key: string }>(
             '/uploads/image',
-            form
+            form,
           );
           if (data?.url) uploaded.push(data.url);
           setProgress({ done: index + 1, total: selected.length });
@@ -101,7 +101,7 @@ export function ImageUploader({
         setProgress(null);
       }
     },
-    [disabled, onChange, single, value]
+    [disabled, onChange, single, value],
   );
 
   function removeAt(index: number) {
@@ -122,7 +122,10 @@ export function ImageUploader({
     <div className="space-y-2">
       {label ? (
         <div className="flex items-baseline justify-between gap-3">
-          <label htmlFor={id} className="block text-sm font-semibold tracking-[-0.01em] text-ink-800">
+          <label
+            htmlFor={id}
+            className="block text-sm font-semibold tracking-[-0.01em] text-ink-800"
+          >
             {label}
             {required ? <span className="ml-0.5 text-terracotta-600">*</span> : null}
           </label>
@@ -148,13 +151,22 @@ export function ImageUploader({
         className={cn(
           'rounded-2xl border-2 border-dashed p-4 transition-colors duration-200 ease-premium sm:p-5',
           dragActive ? 'border-sea-500 bg-sea-50/70' : 'border-sand-300 bg-sand-50/60',
-          message && 'border-terracotta-300 bg-terracotta-50/30'
+          message && 'border-terracotta-300 bg-terracotta-50/30',
         )}
       >
         <div className="flex flex-col items-center gap-3 text-center sm:flex-row sm:justify-between sm:text-left">
           <div className="flex items-center gap-3">
             <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white text-sea-600 shadow-sm ring-1 ring-sand-200">
-              <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 24 24"
+                className="h-5 w-5"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.8"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
                 <path d="M4 16.5v1A2.5 2.5 0 0 0 6.5 20h11A2.5 2.5 0 0 0 20 17.5v-1M12 4v11m0-11 4 4m-4-4-4 4" />
               </svg>
             </span>
@@ -171,7 +183,7 @@ export function ImageUploader({
             className={cn(
               'inline-flex min-h-[2.75rem] cursor-pointer items-center justify-center gap-2 rounded-pill px-5 text-sm font-semibold text-white transition-colors duration-200',
               busy ? 'bg-sea-400' : 'bg-sea-600 hover:bg-sea-700',
-              disabled && 'cursor-not-allowed opacity-70'
+              disabled && 'cursor-not-allowed opacity-70',
             )}
           >
             <input
@@ -194,7 +206,16 @@ export function ImageUploader({
               </>
             ) : (
               <>
-                <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 24 24"
+                  className="h-4 w-4"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
                   <path d="M12 5v14M5 12h14" />
                 </svg>
                 {value.length > 0 && single ? 'Replace image' : 'Choose files'}
@@ -204,7 +225,12 @@ export function ImageUploader({
         </div>
 
         {value.length > 0 ? (
-          <ul className={cn('mt-4 grid gap-3', single ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4')}>
+          <ul
+            className={cn(
+              'mt-4 grid gap-3',
+              single ? 'grid-cols-1' : 'grid-cols-2 sm:grid-cols-3 lg:grid-cols-4',
+            )}
+          >
             {value.map((src, index) => (
               <li
                 key={`${src}-${index}`}
@@ -212,11 +238,20 @@ export function ImageUploader({
               >
                 {broken[src] || !isImageKey(src) ? (
                   <div className="flex h-28 w-full flex-col items-center justify-center gap-1 bg-sand-100 px-2 text-center">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-6 w-6 text-ink-300" fill="none" stroke="currentColor" strokeWidth="1.6">
+                    <svg
+                      aria-hidden="true"
+                      viewBox="0 0 24 24"
+                      className="h-6 w-6 text-ink-300"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="1.6"
+                    >
                       <rect x="3" y="4" width="18" height="16" rx="2" />
                       <path d="m4 17 5-5 4 4 3-3 4 4" />
                     </svg>
-                    <span className="text-[10px] font-medium text-ink-400">Preview unavailable</span>
+                    <span className="text-[10px] font-medium text-ink-400">
+                      Preview unavailable
+                    </span>
                   </div>
                 ) : (
                   // Arbitrary user-supplied hosts: plain <img> avoids next/image domain config.
@@ -269,8 +304,13 @@ export function ImageUploader({
       </div>
 
       {message ? (
-        <p role="alert" className="flex items-start gap-1.5 text-xs font-medium text-terracotta-700">
-          <span aria-hidden="true" className="mt-px">•</span>
+        <p
+          role="alert"
+          className="flex items-start gap-1.5 text-xs font-medium text-terracotta-700"
+        >
+          <span aria-hidden="true" className="mt-px">
+            •
+          </span>
           <span>{message}</span>
         </p>
       ) : hint ? (

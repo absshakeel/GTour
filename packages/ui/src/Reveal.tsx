@@ -36,7 +36,7 @@ export function useScrollReveal<T extends HTMLElement = HTMLDivElement>(options?
           }
         });
       },
-      { threshold: options?.threshold ?? 0.15, rootMargin: '0px 0px -60px 0px' }
+      { threshold: options?.threshold ?? 0.15, rootMargin: '0px 0px -60px 0px' },
     );
 
     observer.observe(node);

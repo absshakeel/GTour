@@ -52,6 +52,41 @@ export function saveSession(user: AuthUserDto, token: string): void {
   notifySessionChange();
 }
 
+/**
+ * Hands the current session to another origin and navigates there.
+ *
+ * The admin console is served from a different origin, which therefore cannot
+ * read this origin's localStorage. The token travels in the URL *fragment*
+ * (never the query string, so it is not sent to servers or written to access
+ * logs) and the receiving app consumes and erases it before rendering.
+ */
+export function handOffSession(href: string): void {
+  if (typeof window === 'undefined') return;
+  const token = readToken();
+  window.location.assign(token ? `${href}#gtour_token=${encodeURIComponent(token)}` : href);
+}
+
+/**
+ * Reads and immediately removes a token delivered by {@link handOffSession}.
+ * Returns `null` when the current URL carries no handoff fragment.
+ */
+export function consumeHandoffToken(): string | null {
+  if (typeof window === 'undefined') return null;
+
+  const match = /(?:^#|&)gtour_token=([^&]+)/.exec(window.location.hash);
+  if (!match) return null;
+
+  // Strip the fragment so the token never survives a reload, a bookmark, or a
+  // copy-pasted link.
+  window.history.replaceState(null, '', window.location.pathname + window.location.search);
+
+  try {
+    return decodeURIComponent(match[1]);
+  } catch {
+    return null;
+  }
+}
+
 export function clearSession(): void {
   if (typeof window === 'undefined') return;
   window.localStorage.removeItem(TOKEN_STORAGE_KEY);

@@ -2,8 +2,7 @@
 
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { useEffect, useState } from 'react';
-import { clearSession, cn, readUser, SESSION_EVENT } from '@gtour/utils';
+import { useEffect, useState } from 'react';import { clearSession, cn, readUser, SESSION_EVENT } from '@gtour/utils';
 import type { AuthUserDto } from '@gtour/utils';
 
 export type DashIcon =
@@ -22,6 +21,7 @@ export type DashIcon =
   | 'camera'
   | 'vehicle'
   | 'reviews'
+  | 'bell'
   | 'compass';
 
 export interface DashNavItem {
@@ -145,6 +145,12 @@ const PATH_DEPTH: Record<DashIcon, React.ReactNode> = {
       <path d="M12 3.8l2.5 5.1 5.6.8-4.1 4 1 5.6-5-2.7-5 2.7 1-5.6-4.1-4 5.6-.8z" />
     </>
   ),
+  bell: (
+    <>
+      <path d="M6 9a6 6 0 0 1 12 0c0 4 1.5 5.5 1.5 5.5h-15S6 13 6 9z" />
+      <path d="M10 18.5a2 2 0 0 0 4 0" />
+    </>
+  ),
   compass: (
     <>
       <circle cx="12" cy="12" r="9" />
@@ -220,6 +226,10 @@ export function DashShell({
 
   const isActive = (item: DashNavItem) => {
     if (!pathname) return false;
+    // In-page anchors belong to the home route, so only the home route owns them.
+    // Without this every anchor item of a section stays highlighted at once.
+    const target = item.href.split('#')[0];
+    if (item.href.includes('#')) return pathname === target;
     if (item.exact || item.href === '/') return pathname === item.href;
     return pathname === item.href || pathname.startsWith(`${item.href}/`);
   };
@@ -269,7 +279,7 @@ export function DashShell({
                 'flex items-center gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition-all duration-200',
                 active
                   ? 'bg-white/12 text-white shadow-[inset_3px_0_0_#2fb7a6]'
-                  : 'text-slate-300 hover:bg-white/8 hover:text-white'
+                  : 'text-slate-300 hover:bg-white/8 hover:text-white',
               );
               const inner = (
                 <>
@@ -285,7 +295,13 @@ export function DashShell({
 
               if (item.external) {
                 return (
-                  <a key={`${item.href}-${item.label}`} href={item.href} target="_blank" rel="noreferrer" className={className}>
+                  <a
+                    key={`${item.href}-${item.label}`}
+                    href={item.href}
+                    target="_blank"
+                    rel="noreferrer"
+                    className={className}
+                  >
                     {inner}
                   </a>
                 );
@@ -370,7 +386,15 @@ export function DashShell({
                   aria-label="Open navigation"
                   className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-ink-200 bg-white text-ink-800 lg:hidden"
                 >
-                  <svg aria-hidden="true" viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+                  <svg
+                    aria-hidden="true"
+                    viewBox="0 0 24 24"
+                    className="h-5 w-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                  >
                     <path d="M4 7h16M4 12h16M4 17h16" />
                   </svg>
                 </button>

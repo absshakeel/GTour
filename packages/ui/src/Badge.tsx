@@ -22,7 +22,7 @@ export function Badge({
       className={cn(
         'inline-flex items-center gap-1.5 rounded-pill px-3 py-1 text-xs font-semibold uppercase tracking-wider',
         tones[tone],
-        className
+        className,
       )}
     >
       {children}
@@ -38,7 +38,7 @@ export function RatingBadge({ value, className }: { value?: number; className?: 
     <span
       className={cn(
         'inline-flex items-center gap-1 rounded-pill bg-white/95 px-2.5 py-1 text-xs font-semibold text-ink-900 shadow-soft',
-        className
+        className,
       )}
     >
       <svg aria-hidden="true" viewBox="0 0 20 20" className="h-3.5 w-3.5 fill-gold-500">

@@ -29,7 +29,11 @@ const BASE =
   'hover:-translate-y-0.5 active:translate-y-0 disabled:pointer-events-none disabled:translate-y-0 disabled:opacity-70 ' +
   'focus-visible:outline-none';
 
-export function buttonClasses(variant: ButtonVariant = 'primary', size: ButtonSize = 'md', className?: string) {
+export function buttonClasses(
+  variant: ButtonVariant = 'primary',
+  size: ButtonSize = 'md',
+  className?: string,
+) {
   return cn(BASE, VARIANTS[variant], SIZES[size], className);
 }
 
@@ -40,7 +44,7 @@ export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
 
 export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button(
   { variant = 'primary', size = 'md', className, type = 'button', ...props },
-  ref
+  ref,
 ) {
   return (
     <button ref={ref} type={type} className={buttonClasses(variant, size, className)} {...props} />

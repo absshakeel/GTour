@@ -6,5 +6,6 @@ export * from './Feedback';
 export * from './Reveal';
 export * from './ImageUploader';
 export * from './DashShell';
+export * from './PaymentDetailDialog';
 export { default as AuthGuard } from './AuthGuard';
 export { default } from './AuthGuard';
