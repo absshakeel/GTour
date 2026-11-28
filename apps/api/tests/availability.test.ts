@@ -1,4 +1,3 @@
-import mongoose from 'mongoose';
 import { ApiError } from '../src/utils/ApiError';
 import { eachNight, normaliseStayRange, startOfUtcDay } from '../src/utils/dates';
 import {
@@ -7,7 +6,6 @@ import {
   releaseNights,
   reserveNights,
 } from '../src/services/availability.service';
-import Room from '../src/models/Room';
 import RoomAvailability from '../src/models/RoomAvailability';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from './helpers/db';
 import { dateOffset, seedHotelWithRoom } from './helpers/fixtures';
@@ -18,7 +16,7 @@ const CHECK_OUT = dateOffset(13);
 
 function nightKeys(from: string, to: string): string[] {
   return eachNight(startOfUtcDay(from), startOfUtcDay(to)).map((night) =>
-    night.toISOString().slice(0, 10)
+    night.toISOString().slice(0, 10),
   );
 }
 
@@ -26,7 +24,7 @@ function nightKeys(from: string, to: string): string[] {
 async function expectApiError(
   promise: Promise<unknown>,
   code: string,
-  statusCode: number
+  statusCode: number,
 ): Promise<void> {
   await expect(promise).rejects.toMatchObject({ code, statusCode });
 }
@@ -59,12 +57,14 @@ describe('availability and pricing service', () => {
     });
 
     it('rejects a stay beyond the maximum length', () => {
-      expect(() => normaliseStayRange(CHECK_IN, dateOffset(200))).toThrow('cannot exceed 60 nights');
+      expect(() => normaliseStayRange(CHECK_IN, dateOffset(200))).toThrow(
+        'cannot exceed 60 nights',
+      );
     });
 
     it('normalises any timestamp to UTC midnight', () => {
       expect(startOfUtcDay('2026-03-05T21:45:12.000Z').toISOString()).toBe(
-        '2026-03-05T00:00:00.000Z'
+        '2026-03-05T00:00:00.000Z',
       );
     });
   });
@@ -105,16 +105,14 @@ describe('availability and pricing service', () => {
       const quote = await quoteStay(room, CHECK_IN, CHECK_OUT);
       // 100 + 250 + 100
       expect(quote.total).toBe(450);
-      expect(quote.nightly.find((night) => night.date === dateOffset(11))?.price_per_night).toBe(250);
+      expect(quote.nightly.find((night) => night.date === dateOffset(11))?.price_per_night).toBe(
+        250,
+      );
     });
 
     it('rejects more guests than the room capacity allows', async () => {
       const { room } = await seedHotelWithRoom({ ownerId: OWNER, capacity: 2 });
-      await expectApiError(
-        quoteStay(room, CHECK_IN, CHECK_OUT, 1, 5),
-        'CAPACITY_EXCEEDED',
-        400
-      );
+      await expectApiError(quoteStay(room, CHECK_IN, CHECK_OUT, 1, 5), 'CAPACITY_EXCEEDED', 400);
     });
 
     it('marks the stay unavailable when a night has no inventory', async () => {
@@ -128,9 +126,7 @@ describe('availability and pricing service', () => {
 
       const quote = await quoteStay(room, CHECK_IN, CHECK_OUT);
       expect(quote.available).toBe(false);
-      expect(
-        quote.nightly.find((night) => night.date === dateOffset(11))?.available_rooms
-      ).toBe(0);
+      expect(quote.nightly.find((night) => night.date === dateOffset(11))?.available_rooms).toBe(0);
     });
 
     it('reports the scarcest night as the room ceiling', async () => {
@@ -165,7 +161,7 @@ describe('availability and pricing service', () => {
       const nights = await loadNightlyAvailability(
         room,
         startOfUtcDay(CHECK_IN),
-        startOfUtcDay(CHECK_OUT)
+        startOfUtcDay(CHECK_OUT),
       );
 
       expect(nights).toHaveLength(3);
@@ -184,7 +180,7 @@ describe('availability and pricing service', () => {
       const nights = await loadNightlyAvailability(
         room,
         startOfUtcDay(CHECK_IN),
-        startOfUtcDay(CHECK_OUT)
+        startOfUtcDay(CHECK_OUT),
       );
       expect(nights.find((night) => night.date === dateOffset(11))?.status).toBe('partial');
     });
@@ -210,7 +206,7 @@ describe('availability and pricing service', () => {
       await expectApiError(
         reserveNights(room, startOfUtcDay(CHECK_IN), startOfUtcDay(CHECK_OUT), 1),
         'NO_AVAILABILITY',
-        409
+        409,
       );
 
       const rows = await RoomAvailability.find({ room_id: room._id });
@@ -231,12 +227,12 @@ describe('availability and pricing service', () => {
       await expectApiError(
         reserveNights(room, startOfUtcDay(CHECK_IN), startOfUtcDay(CHECK_OUT), 1),
         'NO_AVAILABILITY',
-        409
+        409,
       );
 
       const rows = await RoomAvailability.find({ room_id: room._id }).sort({ date: 1 });
       const byDate = new Map(
-        rows.map((row) => [row.date.toISOString().slice(0, 10), row.available_rooms])
+        rows.map((row) => [row.date.toISOString().slice(0, 10), row.available_rooms]),
       );
 
       // The two nights taken before the failure were compensated.
@@ -298,7 +294,7 @@ describe('availability and pricing service', () => {
       // A second write for the same calendar night must not create a second row —
       // the composite unique key is what the atomic reservation relies on.
       await expect(
-        RoomAvailability.create({ room_id: room._id, date: night, available_rooms: 1 })
+        RoomAvailability.create({ room_id: room._id, date: night, available_rooms: 1 }),
       ).rejects.toThrow(/duplicate key/i);
 
       expect(await RoomAvailability.countDocuments({ room_id: room._id })).toBe(1);

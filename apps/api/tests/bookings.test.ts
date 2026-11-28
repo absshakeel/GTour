@@ -1,6 +1,7 @@
 import request from 'supertest';
 import app from '../src/server';
 import Booking from '../src/models/Booking';
+import Payment from '../src/models/Payment';
 import RoomAvailability from '../src/models/RoomAvailability';
 import { BookingStatus, UserRole } from '@gtour/shared-types';
 import { clearTestDatabase, startTestDatabase, stopTestDatabase } from './helpers/db';
@@ -10,6 +11,7 @@ const OWNER = '64b000000000000000000001';
 const OTHER_OWNER = '64b000000000000000000002';
 const GUEST = '64b000000000000000000003';
 const OTHER_GUEST = '64b000000000000000000004';
+const ADMIN = '64b000000000000000000005';
 
 const CHECK_IN = dateOffset(20);
 const CHECK_OUT = dateOffset(23);
@@ -24,7 +26,7 @@ function auth(userId: string, role: UserRole) {
 async function bookStay(
   seeded: Seeded,
   overrides: Record<string, unknown> = {},
-  userId = GUEST
+  userId = GUEST,
 ): Promise<request.Response> {
   return request(app)
     .post('/api/v1/bookings')
@@ -56,13 +58,15 @@ describe('Module 2 — hotel booking engine', () => {
     it('requires authentication', async () => {
       const seeded = await seedHotelWithRoom({ ownerId: OWNER });
 
-      const response = await request(app).post('/api/v1/bookings').send({
-        booking_type: 'hotel',
-        hotel_room_id: String(seeded.room._id),
-        start_date: CHECK_IN,
-        end_date: CHECK_OUT,
-        guest_count: 2,
-      });
+      const response = await request(app)
+        .post('/api/v1/bookings')
+        .send({
+          booking_type: 'hotel',
+          hotel_room_id: String(seeded.room._id),
+          start_date: CHECK_IN,
+          end_date: CHECK_OUT,
+          guest_count: 2,
+        });
 
       expect(response.status).toBe(401);
     });
@@ -288,6 +292,48 @@ describe('Module 2 — hotel booking engine', () => {
       expect(response.body.bookings).toEqual([]);
     });
 
+    it('attaches the booking payment to the provider queue', async () => {
+      const seeded = await seedHotelWithRoom({ ownerId: OWNER });
+      const created = await bookStay(seeded);
+
+      // `POST /bookings` already writes a pending payment row, so the captured
+      // one is written straight over it rather than inserted alongside.
+      await Payment.updateOne(
+        { booking_id: created.body.booking._id },
+        {
+          $set: {
+            amount: 4500,
+            amount_minor: 450000,
+            payment_method: 'sslcommerz',
+            payment_status: 'successful',
+          },
+        },
+      );
+
+      const response = await request(app)
+        .get('/api/v1/bookings/provider')
+        .set('Authorization', auth(OWNER, UserRole.HOTEL_OWNER));
+
+      expect(response.status).toBe(200);
+      expect(response.body.bookings).toHaveLength(1);
+      expect(response.body.bookings[0].payment).toMatchObject({
+        payment_status: 'successful',
+        amount_minor: 450000,
+      });
+    });
+
+    it('reports the pending payment a fresh booking starts with', async () => {
+      const seeded = await seedHotelWithRoom({ ownerId: OWNER });
+      await bookStay(seeded);
+
+      const response = await request(app)
+        .get('/api/v1/bookings/provider')
+        .set('Authorization', auth(OWNER, UserRole.HOTEL_OWNER));
+
+      expect(response.status).toBe(200);
+      expect(response.body.bookings[0].payment).toMatchObject({ payment_status: 'pending' });
+    });
+
     it('hides another guest booking by id', async () => {
       const seeded = await seedHotelWithRoom({ ownerId: OWNER });
       const created = await bookStay(seeded);
@@ -359,7 +405,7 @@ describe('Module 2 — hotel booking engine', () => {
       expect(response.status).toBe(409);
       expect(response.body.error.code).toBe('INVALID_STATUS_TRANSITION');
       expect(response.body.error.details.allowed).toEqual(
-        expect.arrayContaining([BookingStatus.CONFIRMED, BookingStatus.CANCELLED])
+        expect.arrayContaining([BookingStatus.CONFIRMED, BookingStatus.CANCELLED]),
       );
     });
 
@@ -460,7 +506,7 @@ describe('Module 2 — hotel booking engine', () => {
       expect(response.body.error.code).toBe('INVALID_STATUS_TRANSITION');
     });
 
-    it('rejects a booking type of photography for now', async () => {
+    it('rejects a photography service that does not exist', async () => {
       const response = await request(app)
         .post('/api/v1/bookings')
         .set('Authorization', auth(GUEST, UserRole.TOURIST))
@@ -472,8 +518,8 @@ describe('Module 2 — hotel booking engine', () => {
           guest_count: 1,
         });
 
-      expect(response.status).toBe(400);
-      expect(response.body.error.code).toBe('UNSUPPORTED_BOOKING_TYPE');
+      expect(response.status).toBe(404);
+      expect(response.body.error.code).toBe('SERVICE_NOT_FOUND');
     });
 
     it('rejects an unknown status value', async () => {
@@ -486,6 +532,90 @@ describe('Module 2 — hotel booking engine', () => {
         .send({ status: 'refunded' });
 
       expect(response.status).toBe(400);
+    });
+  });
+
+  describe('GET /bookings (admin queue)', () => {
+    it('rejects a tourist', async () => {
+      const response = await request(app)
+        .get('/api/v1/bookings')
+        .set('Authorization', auth(GUEST, UserRole.TOURIST));
+
+      expect(response.status).toBe(403);
+    });
+
+    it('rejects an owner who only manages their own hotels', async () => {
+      const response = await request(app)
+        .get('/api/v1/bookings')
+        .set('Authorization', auth(OWNER, UserRole.HOTEL_OWNER));
+
+      expect(response.status).toBe(403);
+    });
+
+    it('returns bookings across every provider and paginates them', async () => {
+      const mine = await seedHotelWithRoom({ ownerId: OWNER });
+      const theirs = await seedHotelWithRoom({ ownerId: OTHER_OWNER });
+
+      await bookStay(mine);
+      await bookStay(theirs, {}, OTHER_GUEST);
+
+      const response = await request(app)
+        .get('/api/v1/bookings?limit=1&page=1')
+        .set('Authorization', auth(ADMIN, UserRole.ADMIN));
+
+      expect(response.status).toBe(200);
+      expect(response.body.bookings).toHaveLength(1);
+      expect(response.body.pagination).toMatchObject({ page: 1, limit: 1, total: 2, pages: 2 });
+    });
+
+    it('filters by status', async () => {
+      const seeded = await seedHotelWithRoom({ ownerId: OWNER });
+      const created = await bookStay(seeded);
+
+      await request(app)
+        .patch(`/api/v1/bookings/${created.body.booking._id}/status`)
+        .set('Authorization', auth(OWNER, UserRole.HOTEL_OWNER))
+        .send({ status: BookingStatus.CONFIRMED });
+
+      const confirmed = await request(app)
+        .get(`/api/v1/bookings?status=${BookingStatus.CONFIRMED}`)
+        .set('Authorization', auth(ADMIN, UserRole.ADMIN));
+
+      expect(confirmed.status).toBe(200);
+      expect(confirmed.body.bookings).toHaveLength(1);
+
+      const cancelled = await request(app)
+        .get(`/api/v1/bookings?status=${BookingStatus.CANCELLED}`)
+        .set('Authorization', auth(ADMIN, UserRole.ADMIN));
+
+      expect(cancelled.body.bookings).toEqual([]);
+    });
+
+    it('matches the booking reference case-insensitively', async () => {
+      const seeded = await seedHotelWithRoom({ ownerId: OWNER });
+      const created = await bookStay(seeded);
+      const reference: string = created.body.booking.booking_reference;
+
+      const hit = await request(app)
+        .get(`/api/v1/bookings?search=${reference.toLowerCase()}`)
+        .set('Authorization', auth(ADMIN, UserRole.ADMIN));
+
+      expect(hit.body.bookings).toHaveLength(1);
+
+      const miss = await request(app)
+        .get('/api/v1/bookings?search=ZZZZZZ')
+        .set('Authorization', auth(ADMIN, UserRole.ADMIN));
+
+      expect(miss.body.bookings).toEqual([]);
+    });
+
+    it('rejects an unknown status with a 400', async () => {
+      const response = await request(app)
+        .get('/api/v1/bookings?status=refunded')
+        .set('Authorization', auth(ADMIN, UserRole.ADMIN));
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.code).toBe('VALIDATION_ERROR');
     });
   });
 });

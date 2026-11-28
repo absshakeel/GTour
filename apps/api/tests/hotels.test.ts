@@ -25,13 +25,15 @@ describe('Module 2 — hotels, rooms and availability', () => {
 
   describe('hotel provider authorization', () => {
     it('requires authentication to create a hotel', async () => {
-      const response = await request(app).post('/api/v1/hotels').send({
-        name: 'No Auth Hotel',
-        description: 'Should never be created without a token.',
-        address: '1 Test Street',
-        images: ['https://example.com/a.jpg'],
-        destination_id: '507f1f77bcf86cd799439011',
-      });
+      const response = await request(app)
+        .post('/api/v1/hotels')
+        .send({
+          name: 'No Auth Hotel',
+          description: 'Should never be created without a token.',
+          address: '1 Test Street',
+          images: ['https://example.com/a.jpg'],
+          destination_id: '507f1f77bcf86cd799439011',
+        });
 
       expect(response.status).toBe(401);
     });
@@ -91,6 +93,30 @@ describe('Module 2 — hotels, rooms and availability', () => {
       expect(response.body.hotel.name).toBe('Renamed Hotel');
     });
 
+    it('accepts a relative image path on update', async () => {
+      const { hotel } = await seedHotelWithRoom({ ownerId: OWNER });
+
+      const response = await request(app)
+        .put(`/api/v1/hotels/${hotel._id}`)
+        .set('Authorization', `Bearer ${tokenFor(OWNER, UserRole.HOTEL_OWNER)}`)
+        .send({ images: ['/images/beachfront.jpg'] });
+
+      expect(response.status).toBe(200);
+      expect(response.body.hotel.images).toEqual(['/images/beachfront.jpg']);
+    });
+
+    it('still rejects a path traversal attempt', async () => {
+      const { hotel } = await seedHotelWithRoom({ ownerId: OWNER });
+
+      const response = await request(app)
+        .put(`/api/v1/hotels/${hotel._id}`)
+        .set('Authorization', `Bearer ${tokenFor(OWNER, UserRole.HOTEL_OWNER)}`)
+        .send({ images: ['/images/../../../etc/passwd'] });
+
+      expect(response.status).toBe(400);
+      expect(response.body.error.details.fieldErrors.images).toBeDefined();
+    });
+
     it('returns only the caller hotels from /mine', async () => {
       await seedHotelWithRoom({ ownerId: OWNER });
       await seedHotelWithRoom({ ownerId: OTHER_OWNER });
@@ -144,7 +170,7 @@ describe('Module 2 — hotels, rooms and availability', () => {
 
     it('rejects an inverted stay window', async () => {
       const response = await request(app).get(
-        `/api/v1/hotels/search?check_in=${dateOffset(5)}&check_out=${dateOffset(2)}`
+        `/api/v1/hotels/search?check_in=${dateOffset(5)}&check_out=${dateOffset(2)}`,
       );
 
       expect(response.status).toBe(400);
@@ -171,7 +197,7 @@ describe('Module 2 — hotels, rooms and availability', () => {
 
       // The same hotel is still listed for a window that avoids the sold-out night.
       const open = await request(app).get(
-        `/api/v1/hotels/search?check_in=${dateOffset(4)}&check_out=${dateOffset(6)}`
+        `/api/v1/hotels/search?check_in=${dateOffset(4)}&check_out=${dateOffset(6)}`,
       );
 
       expect(open.body.hotels).toHaveLength(1);
@@ -188,7 +214,7 @@ describe('Module 2 — hotels, rooms and availability', () => {
       });
 
       const response = await request(app).get(
-        `/api/v1/hotels/search?check_in=${dateOffset(1)}&check_out=${dateOffset(3)}`
+        `/api/v1/hotels/search?check_in=${dateOffset(1)}&check_out=${dateOffset(3)}`,
       );
 
       expect(response.status).toBe(200);
@@ -201,7 +227,7 @@ describe('Module 2 — hotels, rooms and availability', () => {
       const { room } = await seedHotelWithRoom({ ownerId: OWNER, totalRooms: 3 });
 
       const response = await request(app).get(
-        `/api/v1/rooms/${room._id}/availability?from=${dateOffset(1)}&to=${dateOffset(4)}`
+        `/api/v1/rooms/${room._id}/availability?from=${dateOffset(1)}&to=${dateOffset(4)}`,
       );
 
       expect(response.status).toBe(200);
@@ -254,7 +280,7 @@ describe('Module 2 — hotels, rooms and availability', () => {
       expect(bulk.body.updated).toBe(3);
 
       const quote = await request(app).get(
-        `/api/v1/rooms/${room._id}/quote?check_in=${dateOffset(1)}&check_out=${dateOffset(4)}`
+        `/api/v1/rooms/${room._id}/quote?check_in=${dateOffset(1)}&check_out=${dateOffset(4)}`,
       );
 
       expect(quote.status).toBe(200);
@@ -284,13 +310,15 @@ describe('Module 2 — hotels, rooms and availability', () => {
       expect(response.body.updated).toBe(2);
 
       const calendar = await request(app).get(
-        `/api/v1/rooms/${room._id}/availability?from=${dateOffset(1)}&to=${dateOffset(3)}`
+        `/api/v1/rooms/${room._id}/availability?from=${dateOffset(1)}&to=${dateOffset(3)}`,
       );
 
       expect(calendar.body.nights).toHaveLength(2);
-      expect(calendar.body.nights.every((night: { available_rooms: number }) => night.available_rooms === 2)).toBe(
-        true
-      );
+      expect(
+        calendar.body.nights.every(
+          (night: { available_rooms: number }) => night.available_rooms === 2,
+        ),
+      ).toBe(true);
     });
 
     it('still rejects a body room id that contradicts the path', async () => {
